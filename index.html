@@ -35,7 +35,7 @@
   .date{font-size:clamp(18px,2vw,24px);color:var(--ink-2);font-weight:500;margin-top:10px}
   .hint{font-size:clamp(18px,2vw,22px);font-weight:600;text-align:right;line-height:1.3;max-width:400px}
   .hint span{display:block;color:var(--ink-3);font-weight:500;font-size:.8em}
-  .bar{display:flex;gap:14px;align-items:center;margin:28px 0 20px}
+  .bar{display:flex;gap:14px;align-items:center;justify-content:flex-end;margin:28px 0 20px}
   .search{flex:1;position:relative}
   .search input{width:100%;height:60px;border-radius:14px;border:1.5px solid var(--line-2);background:var(--card);padding:0 20px 0 52px;font-size:19px;outline:none}
   .search input:focus{border-color:var(--ink)}
@@ -198,10 +198,6 @@
   </div>
   <div id="connBanner" class="banner hidden"></div>
   <div class="bar">
-    <label class="search">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="search" type="search" placeholder="Find your name" autocomplete="off" aria-label="Find your name">
-    </label>
     <div class="count num"><span class="dot idle" id="countDot"></span><span id="countTxt">0 on shift</span></div>
   </div>
   <div id="grid" class="grid" aria-live="polite"></div>
@@ -384,7 +380,7 @@ function activeWorkers(){
 }
 
 function renderGrid(){
-  const q = $("search").value.trim().toLowerCase();
+  const q = "";
   const list = activeWorkers().filter(w => !q || w.name.toLowerCase().includes(q));
   const g = $("grid");
   const onCount = activeWorkers().filter(w => openShiftFor(w.id)).length;
@@ -399,7 +395,6 @@ function renderGrid(){
     return '<button class="card' + (s ? " on" : "") + '" data-id="' + esc(w.id) + '"><span class="nm">' + esc(w.name) + '</span><span class="st num">' + esc(st) + '</span></button>';
   }).join("");
 }
-$("search").addEventListener("input", renderGrid);
 $("grid").addEventListener("click", e => {
   const b = e.target.closest(".card"); if (!b) return;
   askClock(b.dataset.id);
@@ -701,7 +696,7 @@ function exitManager(){
   if (unsubPhotos){ unsubPhotos(); unsubPhotos = null; }
   closeModal();
   showView("clockView");
-  $("search").value = ""; renderGrid(); window.scrollTo(0,0);
+  renderGrid(); window.scrollTo(0,0);
 }
 $("lockBtn").onclick = exitManager;
 $("prevWk").onclick = () => { S.weekStart = addDays(S.weekStart,-7); S.day = "all"; S.edits = {}; subscribeWeek(); renderManager(); };
