@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clock on + off</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f3f2ee">
+<script src="config.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f3f2ee; --card:#ffffff; --ink:#15171c; --ink-2:#4a4f59; --ink-3:#8a8f98;
+    --line:#e2e0da; --line-2:#d1cec6;
+    --on:#16804a; --on-bg:#e6f4eb; --on-line:#9fd3b2;
+    --warn:#b45309; --warn-bg:#fdf1e3;
+    --danger:#b42318; --danger-bg:#fdeceb;
+    --radius:16px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Inter Tight",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+  body{min-height:100vh}
+  button,input,select{font:inherit;color:inherit}
+  button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .num{font-variant-numeric:tabular-nums}
+  .wrap{max-width:1280px;margin:0 auto;padding:28px clamp(16px,4vw,48px) 40px}
+  .hidden{display:none!important}
+
+  /* ---------- clock screen ---------- */
+  .top{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap}
+  .time{font-size:clamp(64px,11vw,148px);font-weight:800;letter-spacing:-.045em;line-height:.9}
+  .time small{font-size:.42em;font-weight:700;letter-spacing:-.02em;margin-left:.12em;color:var(--ink-2)}
+  .date{font-size:clamp(18px,2vw,24px);color:var(--ink-2);font-weight:500;margin-top:10px}
+  .hint{font-size:clamp(18px,2vw,22px);font-weight:600;text-align:right;line-height:1.3;max-width:400px}
+  .hint span{display:block;color:var(--ink-3);font-weight:500;font-size:.8em}
+  .bar{display:flex;gap:14px;align-items:center;margin:28px 0 20px}
+  .search{flex:1;position:relative}
+  .search input{width:100%;height:60px;border-radius:14px;border:1.5px solid var(--line-2);background:var(--card);padding:0 20px 0 52px;font-size:19px;outline:none}
+  .search input:focus{border-color:var(--ink)}
+  .search svg{position:absolute;left:18px;top:50%;transform:translateY(-50%);color:var(--ink-3)}
+  .count{display:flex;align-items:center;gap:10px;background:var(--card);border:1.5px solid var(--line);height:60px;padding:0 20px;border-radius:14px;font-weight:600;white-space:nowrap}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--on);box-shadow:0 0 0 4px var(--on-bg)}
+  .dot.idle{background:var(--ink-3);box-shadow:0 0 0 4px #e9e8e4}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+  .card{position:relative;text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:var(--radius);padding:18px 18px 16px;min-height:112px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;transition:transform .08s ease,border-color .15s}
+  .card:active{transform:scale(.98)}
+  .card:hover{border-color:var(--line-2)}
+  .card .nm{font-size:21px;font-weight:700;letter-spacing:-.01em;line-height:1.15}
+  .card .st{font-size:14px;color:var(--ink-3);font-weight:500}
+  .card.on{background:var(--on-bg);border-color:var(--on-line)}
+  .card.on .st{color:var(--on);font-weight:600;display:flex;align-items:center;gap:8px}
+  .card.on .st::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--on);flex:none}
+  .empty{padding:48px 24px;text-align:center;color:var(--ink-2);background:var(--card);border-radius:var(--radius);border:1.5px dashed var(--line-2)}
+  .foot{display:flex;justify-content:space-between;align-items:center;margin-top:36px;padding-top:18px;border-top:1px solid var(--line);color:var(--ink-3);font-size:14px}
+  .foot .live{display:flex;align-items:center;gap:10px}
+  .linkbtn{background:none;border:none;padding:10px 4px;color:var(--ink-2);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+  .banner{margin:18px 0 0;padding:14px 18px;border-radius:12px;background:var(--warn-bg);color:var(--warn);font-weight:600}
+  .banner.bad{background:var(--danger-bg);color:var(--danger)}
+
+  /* ---------- overlay / modals ---------- */
+  .overlay{position:fixed;inset:0;background:rgba(21,23,28,.45);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:20px;z-index:50;animation:fade .15s ease}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  @keyframes pop{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+  .sheet{background:var(--card);border-radius:24px;width:min(520px,100%);padding:32px;max-height:94vh;overflow-y:auto;box-shadow:0 30px 80px rgba(0,0,0,.25);animation:pop .18s ease;position:relative;overflow:hidden}
+  .sheet h2{font-size:40px;letter-spacing:-.03em;margin:0 0 6px;line-height:1.05}
+  .sheet .sub{color:var(--ink-2);font-size:18px;margin:0 0 26px}
+  .btn{height:52px;border-radius:12px;border:1.5px solid var(--line-2);background:var(--card);padding:0 20px;font-weight:700;font-size:16px;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+  .btn:hover{border-color:var(--ink-2)}
+  .btn.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .btn.go{background:var(--on);border-color:var(--on);color:#fff}
+  .btn.stop{background:var(--ink);border-color:var(--ink);color:#fff}
+  .btn.danger{color:var(--danger);border-color:#f1c4c0}
+  .btn.small{height:38px;font-size:14px;padding:0 14px;border-radius:10px}
+  .btn:disabled{opacity:.4;cursor:default}
+  .big{width:100%;height:76px;font-size:24px;border-radius:16px}
+  .stack{display:grid;gap:10px}
+  .tick{width:64px;height:64px;border-radius:50%;background:var(--on-bg);color:var(--on);display:flex;align-items:center;justify-content:center;margin-bottom:18px}
+  .summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 22px}
+  .summary div{background:var(--bg);border-radius:14px;padding:14px 16px}
+  .summary label{display:block;font-size:13px;color:var(--ink-3);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+  .summary b{display:block;font-size:24px;margin-top:4px;letter-spacing:-.01em}
+  .summary .paid{grid-column:1/-1;background:var(--ink);color:#fff}
+  .summary .paid label{color:#b9bcc3}
+  .summary .paid b{font-size:34px}
+  .note{font-size:14px;color:var(--ink-2);margin:-8px 0 20px}
+  .timer{position:absolute;left:0;bottom:0;height:4px;background:var(--on);width:100%;transform-origin:left}
+  .pinbox{text-align:center}
+  .pins{display:flex;gap:14px;justify-content:center;margin:6px 0 10px}
+  .pins i{width:18px;height:18px;border-radius:50%;border:2px solid var(--ink);display:block}
+  .pins i.f{background:var(--ink)}
+  .pinmsg{height:22px;color:var(--danger);font-weight:600;font-size:15px;margin-bottom:12px}
+  .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .pad button{height:68px;border-radius:14px;border:none;background:var(--bg);font-size:26px;font-weight:700}
+  .pad button:active{background:var(--line)}
+  .shake{animation:shake .35s}
+  @keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+
+  /* ---------- manager ---------- */
+  .mhead{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+  .mhead h1{font-size:clamp(36px,5vw,56px);letter-spacing:-.04em;margin:0}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .week{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:22px 0 14px}
+  .week .lbl{font-size:22px;font-weight:700;letter-spacing:-.01em;padding:0 6px;min-width:250px;text-align:center}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
+  .chip{height:44px;border-radius:999px;border:1.5px solid var(--line-2);background:var(--card);padding:0 16px;font-weight:600;font-size:15px;display:inline-flex;align-items:center;gap:8px}
+  .chip .c{font-size:12px;background:var(--bg);border-radius:999px;padding:2px 8px;color:var(--ink-2)}
+  .chip.sel{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .chip.sel .c{background:#3a3d44;color:#fff}
+  .chip.today{box-shadow:inset 0 -3px 0 var(--on)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}
+  .stat{background:var(--card);border:1.5px solid var(--line);border-radius:var(--radius);padding:16px 18px}
+  .stat label{font-size:13px;color:var(--ink-3);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+  .stat b{display:block;font-size:30px;letter-spacing:-.02em;margin-top:4px}
+  .stat.dark{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .stat.dark label{color:#b9bcc3}
+  .panel{background:var(--card);border:1.5px solid var(--line);border-radius:var(--radius);margin-bottom:22px;overflow:hidden}
+  .panel h3{margin:0;padding:18px 20px;font-size:20px;letter-spacing:-.01em;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .panel h3 span{font-size:14px;color:var(--ink-3);font-weight:500}
+  .panel .body{padding:18px 20px}
+  .tbl{width:100%;border-collapse:collapse}
+  .tbl th{text-align:left;font-size:13px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.05em;font-weight:600;padding:12px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+  .tbl td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+  .tbl tr:last-child td{border-bottom:none}
+  .tbl .r{text-align:right}
+  .tbl tfoot td{font-weight:800;border-top:2px solid var(--ink);border-bottom:none}
+  .tbl input[type=time],.tbl input[type=date]{height:40px;border:1.5px solid var(--line);border-radius:10px;padding:0 8px;background:var(--bg);font-size:15px}
+  .tbl input.dirty{border-color:var(--warn);background:var(--warn-bg)}
+  .tbl .wname{font-weight:700}
+  .tag{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--on);background:var(--on-bg);padding:4px 10px;border-radius:999px}
+  .tag.warn{color:var(--warn);background:var(--warn-bg)}
+  .nextday{font-size:12px;color:var(--ink-3);margin-left:6px}
+  .scroll{overflow-x:auto}
+  .form{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+  .field{display:grid;gap:6px}
+  .field label{font-size:13px;font-weight:600;color:var(--ink-3)}
+  .field input,.field select{height:48px;border-radius:12px;border:1.5px solid var(--line-2);background:var(--card);padding:0 12px;font-size:16px;min-width:150px}
+  .msg{font-size:14px;font-weight:600;margin-top:10px;min-height:20px}
+  .msg.ok{color:var(--on)} .msg.err{color:var(--danger)}
+  .wchips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+  .wchip{display:inline-flex;align-items:center;gap:4px;background:var(--bg);border-radius:999px;padding:6px 6px 6px 14px;font-weight:600}
+  .wchip button{border:none;background:none;width:30px;height:30px;border-radius:50%;color:var(--ink-3);font-size:18px;line-height:1}
+  .wchip button:hover{background:var(--line);color:var(--danger)}
+  .wchip.confirm{background:var(--danger-bg);color:var(--danger);padding:6px}
+  .wchip.confirm span{padding:0 6px}
+  .muted{color:var(--ink-3)}
+  .alert{display:flex;gap:12px;align-items:center;background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:12px 16px;font-weight:600;margin-bottom:16px;flex-wrap:wrap}
+  .cam{position:relative;aspect-ratio:4/3;border-radius:20px;overflow:hidden;background:#111;margin:0 0 18px}
+  .cam video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
+  .cam .camwait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#c9ccd2;font-weight:600;text-align:center;padding:20px}
+  .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+  .flash.go{animation:fl .35s ease}
+  @keyframes fl{0%{opacity:.9}100%{opacity:0}}
+  .login{max-width:420px;margin:12vh auto 0;background:var(--card);border:1.5px solid var(--line);border-radius:24px;padding:32px}
+  .login h1{font-size:34px;letter-spacing:-.03em;margin:0 0 6px}
+  .login .field{margin-bottom:14px}
+  .login .field input{width:100%}
+  .camin{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0}
+  .selfie{width:120px;height:120px;border-radius:50%;object-fit:cover;display:block;margin-bottom:18px;border:4px solid var(--on-bg)}
+  .camicon{width:64px;height:64px;border-radius:50%;background:var(--bg);display:flex;align-items:center;justify-content:center;margin-bottom:18px}
+  .thumb{width:40px;height:40px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:10px;border:none;padding:0;background:var(--bg);cursor:zoom-in}
+  .nothumb{display:inline-block;width:40px;height:40px;border-radius:50%;background:var(--bg);vertical-align:middle;margin-right:10px}
+  .bigphoto{width:100%;max-height:60vh;object-fit:contain;border-radius:16px;background:var(--bg);margin-bottom:16px}
+  @media (max-width:820px){
+    .stats{grid-template-columns:1fr 1fr}
+    .hint{text-align:left}
+    .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+    .week .lbl{min-width:0}
+    .bar{flex-wrap:wrap}
+    .search{flex:1 1 100%}
+    .count{flex:1 1 100%;justify-content:center}
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= SIGN IN ================= -->
+<main id="loginView" class="wrap hidden">
+  <form class="login" id="loginForm">
+    <h1>Sign in</h1>
+    <p class="sub" style="color:var(--ink-2);margin:0 0 22px">Use the iPad login on the time clock, or your own manager login on a laptop. You only need to do this once per device.</p>
+    <div class="field"><label for="loginEmail">Email</label><input id="loginEmail" type="email" autocomplete="username" required></div>
+    <div class="field"><label for="loginPass">Password</label><input id="loginPass" type="password" autocomplete="current-password" required></div>
+    <button class="btn primary" type="submit" style="width:100%" id="loginBtn">Sign in</button>
+    <div class="msg err" id="loginMsg"></div>
+  </form>
+</main>
+
+<!-- ================= CLOCK SCREEN ================= -->
+<main id="clockView" class="wrap hidden">
+  <div class="top">
+    <div>
+      <div class="time num" id="time">--:--</div>
+      <div class="date" id="date"></div>
+    </div>
+    <div class="hint">Tap your name to clock on or off.<span>Your times are saved automatically.</span></div>
+  </div>
+  <div id="connBanner" class="banner hidden"></div>
+  <div class="bar">
+    <label class="search">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="search" type="search" placeholder="Find your name" autocomplete="off" aria-label="Find your name">
+    </label>
+    <div class="count num"><span class="dot idle" id="countDot"></span><span id="countTxt">0 on shift</span></div>
+  </div>
+  <div id="grid" class="grid" aria-live="polite"></div>
+  <div class="foot">
+    <div class="live"><span class="dot idle" id="liveDot"></span><span id="liveTxt">Connecting…</span></div>
+    <button class="linkbtn" id="mgrBtn">Manager</button>
+  </div>
+</main>
+
+<!-- ================= MANAGER ================= -->
+<main id="mgrView" class="wrap hidden">
+  <div class="mhead">
+    <h1>Timesheet</h1>
+    <div class="row">
+      <button class="btn" id="lockBtn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <span id="lockLbl">Lock &amp; back to clock</span>
+      </button>
+      <button class="btn" id="signOutBtn">Sign out of this device</button>
+    </div>
+  </div>
+
+  <div class="week">
+    <button class="btn" id="prevWk" aria-label="Previous week">‹ Prev</button>
+    <div class="lbl" id="wkLbl"></div>
+    <button class="btn" id="nextWk" aria-label="Next week">Next ›</button>
+    <button class="btn" id="thisWk">This week</button>
+    <div style="flex:1"></div>
+    <button class="btn primary" id="dlBtn">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
+      Download week (Excel)
+    </button>
+  </div>
+  <div class="msg" id="dlMsg" style="margin:-4px 0 12px;text-align:right"></div>
+  <div class="chips" id="chips"></div>
+  <div class="stats" id="stats"></div>
+
+  <div id="openAlert"></div>
+
+  <section class="panel">
+    <h3><span style="color:var(--ink);font-size:20px;font-weight:700" id="shiftsTitle">Shifts</span><span>Fix a time, then press Save. A clock-off earlier than the clock-on counts as the next day.</span></h3>
+    <div class="scroll"><table class="tbl" id="shiftTbl"></table></div>
+  </section>
+
+  <section class="panel">
+    <h3><span style="color:var(--ink);font-size:20px;font-weight:700" id="hoursTitle">Hours</span><span>Shifts over 8 hours have a 30 minute unpaid break taken off.</span></h3>
+    <div class="scroll"><table class="tbl" id="hoursTbl"></table></div>
+  </section>
+
+  <section class="panel">
+    <h3><span style="color:var(--ink);font-size:20px;font-weight:700">Add a shift by hand</span></h3>
+    <div class="body">
+      <form class="form" id="addForm">
+        <div class="field"><label for="addWorker">Worker</label><select id="addWorker"></select></div>
+        <div class="field"><label for="addDate">Date</label><input type="date" id="addDate"></div>
+        <div class="field"><label for="addOn">Clock on</label><input type="time" id="addOn" required></div>
+        <div class="field"><label for="addOff">Clock off</label><input type="time" id="addOff" required></div>
+        <button class="btn primary" type="submit">Add shift</button>
+      </form>
+      <div class="msg" id="addMsg"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3><span style="color:var(--ink);font-size:20px;font-weight:700">Workers</span><span id="wkCount"></span></h3>
+    <div class="body">
+      <div class="wchips" id="wchips"></div>
+      <form class="form" id="workerForm">
+        <div class="field"><label for="newWorker">New worker's name</label><input id="newWorker" maxlength="40" autocomplete="off" style="min-width:260px"></div>
+        <button class="btn primary" type="submit">Add worker</button>
+      </form>
+      <div class="msg" id="workerMsg"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3><span style="color:var(--ink);font-size:20px;font-weight:700">Manager PIN</span></h3>
+    <div class="body">
+      <button class="btn" id="changePin">Change PIN</button>
+      <span class="muted" style="margin-left:10px;font-size:14px">The manager screen locks itself after 5 minutes without a tap.</span>
+    </div>
+  </section>
+</main>
+
+<div id="modalRoot"></div>
+<input type="file" id="cam" class="camin" accept="image/*" capture="user" tabindex="-1" aria-hidden="true">
+
+<script>
+"use strict";
+/* ================= time helpers (always Sydney time) ================= */
+const TZ = "Australia/Sydney";
+const partFmt = new Intl.DateTimeFormat("en-AU", { timeZone: TZ, year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", second:"2-digit", hourCycle:"h23" });
+function parts(ms){
+  const o = {};
+  for (const p of partFmt.formatToParts(new Date(ms))) o[p.type] = p.value;
+  return { y:+o.year, m:+o.month, d:+o.day, h:(+o.hour)%24, mi:+o.minute, s:+o.second };
+}
+function wallToMs(y,m,d,h,mi){
+  const target = Date.UTC(y,m-1,d,h,mi);
+  let guess = target;
+  for (let i=0;i<3;i++){
+    const p = parts(guess);
+    const diff = Date.UTC(p.y,p.m-1,p.d,p.h,p.mi,p.s) - guess;
+    guess = target - diff;
+  }
+  return guess;
+}
+const pad2 = n => String(n).padStart(2,"0");
+function dayKey(ms){ const p = parts(ms); return p.y+"-"+pad2(p.m)+"-"+pad2(p.d); }
+function keyToUTC(k){ const [y,m,d] = k.split("-").map(Number); return Date.UTC(y,m-1,d); }
+function addDays(k,n){ const t = new Date(keyToUTC(k) + n*86400000); return t.getUTCFullYear()+"-"+pad2(t.getUTCMonth()+1)+"-"+pad2(t.getUTCDate()); }
+function mondayOf(k){ const dow = new Date(keyToUTC(k)).getUTCDay(); return addDays(k, -((dow+6)%7)); }
+const DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function keyLabel(k, long){
+  const t = new Date(keyToUTC(k));
+  return (long ? DOW[t.getUTCDay()] + " " : "") + t.getUTCDate() + " " + MON[t.getUTCMonth()];
+}
+function hhmm(ms){ const p = parts(ms); return pad2(p.h)+":"+pad2(p.mi); }
+function niceTime(ms){
+  const p = parts(ms); const h = p.h%12 || 12;
+  return h + ":" + pad2(p.mi) + (p.h<12 ? "am" : "pm");
+}
+function dur(ms){
+  const mins = Math.max(0, Math.round(ms/60000));
+  return Math.floor(mins/60) + "h " + pad2(mins%60) + "m";
+}
+/* "8 hrs 45 min" style, for workers */
+function hm(mins){
+  mins = Math.max(0, Math.round(mins));
+  const h = Math.floor(mins/60), m = mins%60;
+  return h + (h === 1 ? " hr " : " hrs ") + m + (m === 1 ? " min" : " mins");
+}
+const r2 = n => Math.round(n*100)/100;
+/* Same maths as the spreadsheet: hours rounded to 2dp, over 8 → 0.5 unpaid */
+function calc(on, off){
+  if (off == null) return null;
+  const hrs = r2((off - on)/3600000);
+  const brk = hrs > 8 ? 0.5 : 0;
+  return { hrs, brk, paid: r2(hrs - brk) };
+}
+const f2 = n => n.toFixed(2);
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function slug(s){ return (s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || "w") ; }
+function $(id){ return document.getElementById(id); }
+
+/* ================= state ================= */
+const S = {
+  db: null, downloads: null, canWrite: true,
+  workers: new Map(),      // id -> {name, active}
+  open: new Map(),         // shiftId -> shift (open shifts, any week)
+  week: [],                // shifts of the week being viewed in manager
+  settings: null, settingsLoaded: false,
+  connected: false,
+  mgr: false, weekStart: mondayOf(dayKey(Date.now())), day: "all",
+  edits: {},               // shiftId -> {date,on,off}
+  photos: new Map(),       // shiftId -> data URL (week being viewed)
+  confirmDel: null, confirmRemove: null,
+};
+let unsubWeek = null;
+
+/* ================= clock ================= */
+function tick(){
+  const now = Date.now(); const p = parts(now);
+  const h = p.h%12 || 12;
+  $("time").innerHTML = h + ":" + pad2(p.mi) + "<small>" + (p.h<12?"am":"pm") + "</small>";
+  const k = dayKey(now); const t = new Date(keyToUTC(k));
+  $("date").textContent = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][t.getUTCDay()] + " " + t.getUTCDate() + " " + ["January","February","March","April","May","June","July","August","September","October","November","December"][t.getUTCMonth()] + " " + t.getUTCFullYear();
+}
+setInterval(tick, 1000); tick();
+setInterval(() => { if (!S.mgr) renderGrid(); }, 30000);
+
+function openShiftFor(workerId){
+  for (const s of S.open.values()) if (s.workerId === workerId) return s;
+  return null;
+}
+function activeWorkers(){
+  return [...S.workers.entries()].filter(([,w]) => w.active !== false)
+    .map(([id,w]) => ({ id, name: w.name })).sort((a,b) => a.name.localeCompare(b.name));
+}
+
+function renderGrid(){
+  const q = $("search").value.trim().toLowerCase();
+  const list = activeWorkers().filter(w => !q || w.name.toLowerCase().includes(q));
+  const g = $("grid");
+  const onCount = activeWorkers().filter(w => openShiftFor(w.id)).length;
+  $("countTxt").textContent = onCount + " on shift now";
+  $("countDot").className = "dot" + (onCount ? "" : " idle");
+  if (!S.connected && !S.workers.size){ g.innerHTML = '<div class="empty" style="grid-column:1/-1">Loading the worker list…</div>'; return; }
+  if (!S.workers.size){ g.innerHTML = '<div class="empty" style="grid-column:1/-1">No workers yet. A manager can add them from the Manager screen.</div>'; return; }
+  if (!list.length){ g.innerHTML = '<div class="empty" style="grid-column:1/-1">No one called “' + esc(q) + '”. Check the spelling or ask a manager.</div>'; return; }
+  g.innerHTML = list.map(w => {
+    const s = openShiftFor(w.id);
+    const st = s ? "On since " + niceTime(s.on) + " · " + dur(Date.now() - s.on) : "Off";
+    return '<button class="card' + (s ? " on" : "") + '" data-id="' + esc(w.id) + '"><span class="nm">' + esc(w.name) + '</span><span class="st num">' + esc(st) + '</span></button>';
+  }).join("");
+}
+$("search").addEventListener("input", renderGrid);
+$("grid").addEventListener("click", e => {
+  const b = e.target.closest(".card"); if (!b) return;
+  askClock(b.dataset.id);
+});
+
+/* ================= modals ================= */
+let modalTimer = null;
+function closeModal(){
+  clearTimeout(modalTimer); modalTimer = null;
+  if (typeof stopCamera === "function") stopCamera();
+  $("modalRoot").innerHTML = "";
+  document.removeEventListener("keydown", pinKeys);
+}
+function showModal(html, opts = {}){
+  clearTimeout(modalTimer);
+  if (typeof stopCamera === "function" && !/id="vid"/.test(html)) stopCamera();
+  $("modalRoot").innerHTML = '<div class="overlay" id="ov"><div class="sheet" role="dialog" aria-modal="true">' + html + (opts.autoClose ? '<div class="timer" id="tmr"></div>' : '') + '</div></div>';
+  $("ov").addEventListener("click", e => { if (e.target.id === "ov") closeModal(); });
+  if (opts.autoClose){
+    const t = $("tmr");
+    t.animate([{transform:"scaleX(1)"},{transform:"scaleX(0)"}], { duration: opts.autoClose, easing: "linear", fill: "forwards" });
+    modalTimer = setTimeout(closeModal, opts.autoClose);
+  }
+}
+
+function askClock(workerId){
+  const w = S.workers.get(workerId); if (!w) return;
+  if (!S.db){ showModal('<h2>Can\'t clock right now</h2><p class="sub">The time clock isn\'t connected. Check the internet, then try again.</p><button class="btn big" id="mx">OK</button>'); $("mx").onclick = closeModal; return; }
+  const s = openShiftFor(workerId);
+  if (s){
+    showModal('<h2>' + esc(w.name) + '</h2><p class="sub num">On since ' + niceTime(s.on) + (dayKey(s.on) !== dayKey(Date.now()) ? " (" + keyLabel(dayKey(s.on), true) + ")" : "") + ' · ' + dur(Date.now() - s.on) + ' so far</p>' +
+      '<div class="stack"><button class="btn stop big" id="mgo">' + CAM_SVG + ' Take photo &amp; clock off</button><button class="btn big" id="mx">Cancel</button></div>');
+  } else {
+    showModal('<h2>' + esc(w.name) + '</h2><p class="sub">You\'re off. Take a quick photo to clock on.</p>' +
+      '<div class="stack"><button class="btn go big" id="mgo">' + CAM_SVG + ' Take photo &amp; clock on</button><button class="btn big" id="mx">Cancel</button></div>');
+  }
+  $("mx").onclick = closeModal;
+  $("mgo").onclick = () => openCamera(workerId, s ? "off" : "on");
+  modalTimer = setTimeout(closeModal, 30000); // nobody tapped: close the sheet
+}
+
+const TICK_SVG = '<div class="tick"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>';
+
+const CAM_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>';
+let camWorker = null, camMode = "on", camStream = null;
+function stopCamera(){
+  if (camStream){ camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+}
+/* Live camera inside the page, with a big button to take the photo. */
+function openCamera(workerId, mode){
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) || S.noLiveCam) return fileCamera(workerId, mode);
+  camWorker = workerId; camMode = mode;
+  clearTimeout(modalTimer); modalTimer = null;
+  const w = S.workers.get(workerId);
+  showModal('<div class="cam"><video id="vid" playsinline autoplay muted></video><div class="camwait" id="camwait">Starting camera…</div><div class="flash" id="flash"></div></div>' +
+    '<h2 style="font-size:32px">Smile, ' + esc(w.name.split(" ")[0]) + '</h2><p class="sub">Look at the camera and tap the button.</p>' +
+    '<div class="stack"><button class="btn ' + (mode === "on" ? "go" : "stop") + ' big" id="snap" disabled>' + CAM_SVG + ' Clock ' + mode + '</button><button class="btn big" id="mx">Cancel</button></div>');
+  $("mx").onclick = () => { camWorker = null; closeModal(); };
+  modalTimer = setTimeout(() => { camWorker = null; closeModal(); }, 90000);
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 720 } }, audio: false })
+    .then(stream => {
+      if (camWorker !== workerId || !$("vid")){ stream.getTracks().forEach(t => t.stop()); return; }
+      camStream = stream;
+      const v = $("vid"); v.srcObject = stream;
+      const ready = () => { const cw = $("camwait"); if (cw) cw.remove(); const b = $("snap"); if (b) b.disabled = false; };
+      v.onloadedmetadata = () => { v.play().catch(() => {}); ready(); };
+    })
+    .catch(() => {
+      S.noLiveCam = true;
+      const cw = $("camwait");
+      if (cw) cw.innerHTML = 'The camera didn\'t start.<br>Tap below to use the camera app instead.';
+      const b = $("snap");
+      if (b){ b.disabled = false; b.innerHTML = CAM_SVG + ' Use camera app'; b.onclick = () => fileCamera(workerId, mode); }
+    });
+  $("snap").onclick = async () => {
+    const v = $("vid"); if (!v || !v.videoWidth) return;
+    const MAX = 360, k = Math.min(1, MAX / Math.max(v.videoWidth, v.videoHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+    const photo = c.toDataURL("image/jpeg", 0.7);
+    $("flash").classList.add("go");
+    $("snap").disabled = true; $("snap").textContent = "Saving…";
+    stopCamera();
+    camWorker = null;
+    try { mode === "on" ? await clockOn(workerId, photo) : await clockOff(workerId, photo); }
+    catch (err){
+      showModal('<h2>That didn\'t save</h2><p class="sub">Please try again. If it keeps happening, tell a manager.</p><button class="btn big" id="mx">OK</button>');
+      $("mx").onclick = closeModal;
+    }
+  };
+}
+/* Fallback: the iPad's own camera screen (must run inside the tap). */
+function fileCamera(workerId, mode){
+  camWorker = workerId; camMode = mode;
+  clearTimeout(modalTimer); modalTimer = null;
+  const cam = $("cam"); cam.value = "";
+  cam.click();
+  const w = S.workers.get(workerId);
+  showModal('<div class="camicon">' + CAM_SVG + '</div><h2>Smile, ' + esc(w.name.split(" ")[0]) + '</h2><p class="sub">Take your photo, then tap <b>Use Photo</b>. You\'re clocked ' + mode + ' once the photo is in.</p>' +
+    '<div class="stack"><button class="btn ' + (mode === "on" ? "go" : "stop") + ' big" id="mgo">' + CAM_SVG + ' Open camera again</button><button class="btn big" id="mx">Cancel</button></div>');
+  $("mgo").onclick = () => fileCamera(workerId, mode);
+  $("mx").onclick = () => { camWorker = null; closeModal(); };
+  modalTimer = setTimeout(closeModal, 120000); // tidy up if nobody comes back
+}
+function photoNeeded(workerId, mode){
+  const w = S.workers.get(workerId); if (!w) return;
+  showModal('<div class="camicon">' + CAM_SVG + '</div><h2>Photo needed</h2><p class="sub">' + esc(w.name.split(" ")[0]) + ', you need a photo to clock ' + mode + '. It only takes a second.</p>' +
+    '<div class="stack"><button class="btn ' + (mode === "on" ? "go" : "stop") + ' big" id="mgo">' + CAM_SVG + ' Take photo</button><button class="btn big" id="mx">Cancel</button></div>');
+  $("mgo").onclick = () => fileCamera(workerId, mode);
+  $("mx").onclick = () => { camWorker = null; closeModal(); };
+  modalTimer = setTimeout(() => { camWorker = null; closeModal(); }, 30000);
+}
+/* Shrink to a small JPEG (about 20 KB) */
+function shrinkPhoto(file){
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const MAX = 360;
+      const k = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL("image/jpeg", 0.7));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("bad image")); };
+    img.src = url;
+  });
+}
+$("cam").addEventListener("change", async () => {
+  const workerId = camWorker, mode = camMode; const f = $("cam").files && $("cam").files[0];
+  if (!workerId) return;
+  if (!f) return photoNeeded(workerId, mode);
+  showModal('<div class="camicon">' + CAM_SVG + '</div><h2>Clocking you ' + mode + '…</h2><p class="sub">Saving your photo.</p>');
+  try {
+    const photo = await shrinkPhoto(f);
+    mode === "on" ? await clockOn(workerId, photo) : await clockOff(workerId, photo);
+  } catch (err){
+    showModal('<h2>That didn\'t save</h2><p class="sub">Please try again. If it keeps happening, tell a manager.</p><div class="stack"><button class="btn go big" id="mgo">' + CAM_SVG + ' Try again</button><button class="btn big" id="mx">Cancel</button></div>');
+    $("mgo").onclick = () => fileCamera(workerId, mode); $("mx").onclick = closeModal;
+  }
+  camWorker = null;
+});
+$("cam").addEventListener("cancel", () => { if (camWorker) photoNeeded(camWorker, camMode); });
+
+async function clockOn(workerId, photo){
+  if (!photo) throw new Error("photo required");
+  if (openShiftFor(workerId)) return closeModal();
+  const w = S.workers.get(workerId); const now = Date.now();
+  const id = workerId + "_" + now;
+  const doc = { workerId, worker: w.name, date: dayKey(now), on: now, off: null, open: true, source: "clock", hasPhoto: true, updatedAt: now };
+  await S.db.collection("photos").doc(id).set({ data: photo, workerId, date: doc.date, at: now });
+  await S.db.collection("shifts").doc(id).set(doc);
+  S.open.set(id, Object.assign({ id }, doc)); renderGrid();
+  showModal('<img class="selfie" alt="" src="' + esc(photo) + '"><h2>You\'re on, ' + esc(w.name.split(" ")[0]) + '</h2><p class="sub num">Clocked on at ' + niceTime(now) + '. Have a good shift.</p><button class="btn big" id="mx">Done</button>', { autoClose: 5000 });
+  $("mx").onclick = closeModal;
+}
+async function clockOff(workerId, photo){
+  if (!photo) throw new Error("photo required");
+  const s = openShiftFor(workerId); if (!s) return closeModal();
+  const now = Date.now();
+  await S.db.collection("photos").doc(s.id + "_off").set({ data: photo, workerId, date: s.date, at: now });
+  await S.db.collection("shifts").doc(s.id).update({ off: now, open: false, hasOffPhoto: true, updatedAt: now });
+  S.open.delete(s.id); renderGrid();
+  const c = calc(s.on, now); const w = S.workers.get(workerId);
+  const shiftMins = Math.round((now - s.on)/60000);
+  showModal('<img class="selfie" alt="" src="' + esc(photo) + '"><h2>See you, ' + esc(w.name.split(" ")[0]) + '</h2><p class="sub num">Here\'s your shift for ' + esc(keyLabel(dayKey(s.on), true)) + '.</p>' +
+    '<div class="summary num">' +
+      '<div><label>Clocked on</label><b>' + niceTime(s.on) + '</b></div>' +
+      '<div><label>Clocked off</label><b>' + niceTime(now) + '</b></div>' +
+      '<div><label>Time on shift</label><b>' + hm(shiftMins) + '</b></div>' +
+      '<div><label>Unpaid break</label><b>' + (c.brk ? "30 min" : "None") + '</b></div>' +
+      '<div class="paid"><label>Paid time</label><b>' + hm(shiftMins - (c.brk ? 30 : 0)) + '</b></div>' +
+    '</div>' + (c.brk ? '<p class="note">Your shift was over 8 hours, so a 30 minute unpaid break was taken off.</p>' : '') +
+    '<button class="btn big" id="mx">Done</button>', { autoClose: 12000 });
+  $("mx").onclick = closeModal;
+}
+
+/* ================= manager PIN ================= */
+async function hashPin(pin, salt){
+  try {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + ":" + pin));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,"0")).join("");
+  } catch (e){
+    let h = 5381; const s = salt + ":" + pin; for (let i=0;i<s.length;i++) h = ((h<<5)+h + s.charCodeAt(i))|0; return "d" + (h>>>0).toString(16);
+  }
+}
+let pinState = null, pinFails = 0, pinLockUntil = 0;
+function pinKeys(e){
+  if (!pinState) return;
+  if (/^[0-9]$/.test(e.key)) pinPress(e.key);
+  else if (e.key === "Backspace") pinPress("back");
+  else if (e.key === "Escape") closeModal();
+}
+function openPin(mode){
+  // mode: "enter" | "create" | "change"
+  if (!S.connected){ showModal('<h2>Not connected</h2><p class="sub">The manager screen needs the internet. Check the connection and try again.</p><button class="btn big" id="mx">OK</button>'); $("mx").onclick = closeModal; return; }
+  if (mode === "enter" && S.settingsLoaded && !(S.settings && S.settings.pinHash)) mode = "create";
+  pinState = { mode, step: mode === "enter" ? "enter" : "new", digits: "", first: "" };
+  drawPin();
+  document.addEventListener("keydown", pinKeys);
+}
+function pinTitle(){
+  const st = pinState;
+  if (st.step === "enter") return ["Manager PIN", ""];
+  if (st.step === "new") return [st.mode === "create" ? "Create a manager PIN" : "New PIN", st.mode === "create" ? "Pick 4 digits. Workers shouldn't know it." : "Pick 4 new digits."];
+  return ["Type it again", "To make sure it's right."];
+}
+function drawPin(){
+  // Built once per PIN session; after that only the text and dots change (no flicker).
+  showModal('<div class="pinbox"><h2 id="pinT"></h2><p class="sub" id="pinS" style="margin-bottom:14px"></p>' +
+    '<div class="pins" id="pins">' + [0,1,2,3].map(() => '<i></i>').join("") + '</div>' +
+    '<div class="pinmsg" id="pinmsg"></div>' +
+    '<div class="pad">' + ["1","2","3","4","5","6","7","8","9","x","0","back"].map(k =>
+      '<button data-k="' + k + '" aria-label="' + (k==="x" ? "Cancel" : k==="back" ? "Delete" : k) + '">' +
+      (k === "x" ? '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>' :
+       k === "back" ? '<svg width="28" height="24" viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M9 4h15a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9l-7-8z"/><path d="m13 9 6 6m0-6-6 6"/></svg>' : k) +
+      '</button>').join("") + '</div></div>');
+  $("modalRoot").querySelector(".pad").addEventListener("click", e => { const b = e.target.closest("button"); if (b) pinPress(b.dataset.k); });
+  refreshPin();
+}
+function refreshPin(msg){
+  if (!pinState || !$("pins")) return;
+  const [t, sub] = pinTitle();
+  $("pinT").textContent = t;
+  $("pinS").textContent = sub;
+  $("pinS").style.display = sub ? "" : "none";
+  [...$("pins").children].forEach((dot, i) => dot.className = i < pinState.digits.length ? "f" : "");
+  if (msg !== undefined) $("pinmsg").textContent = msg;
+}
+function shakePins(msg){
+  pinState.digits = ""; refreshPin(msg);
+  const p = $("pins"); p.classList.remove("shake"); void p.offsetWidth; p.classList.add("shake");
+}
+async function pinPress(k){
+  const st = pinState; if (!st) return;
+  if (k === "x") { pinState = null; return closeModal(); }
+  if (k === "back") { st.digits = st.digits.slice(0,-1); return refreshPin(""); }
+  if (st.digits.length >= 4) return;
+  st.digits += k; refreshPin("");
+  if (st.digits.length < 4) return;
+  const entered = st.digits;
+  if (st.step === "enter"){
+    if (Date.now() < pinLockUntil) return shakePins("Too many tries. Wait " + Math.ceil((pinLockUntil-Date.now())/1000) + "s.");
+    const s = S.settings || {};
+    const h = await hashPin(entered, s.pinSalt || "");
+    if (h === s.pinHash){ pinFails = 0; pinState = null; closeModal(); enterManager(); }
+    else {
+      pinFails++;
+      if (pinFails >= 5){ pinLockUntil = Date.now() + 30000; pinFails = 0; return shakePins("Too many tries. Wait 30s."); }
+      shakePins("Wrong PIN");
+    }
+  } else if (st.step === "new"){
+    st.first = entered; st.step = "confirm"; st.digits = "";
+    setTimeout(() => refreshPin(""), 150);
+  } else {
+    if (entered !== st.first){ st.step = "new"; st.first = ""; return shakePins("Those didn't match. Start again."); }
+    const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    const pinHash = await hashPin(entered, salt);
+    try {
+      await S.db.doc("config/settings").set(Object.assign({}, S.settings || {}, { pinHash, pinSalt: salt, updatedAt: Date.now() }));
+      S.settings = Object.assign({}, S.settings || {}, { pinHash, pinSalt: salt });
+      const wasCreate = st.mode === "create"; pinState = null;
+      showModal(TICK_SVG + '<h2>PIN saved</h2><p class="sub">Use it to open the manager screen.</p><button class="btn big" id="mx">' + (wasCreate ? "Open manager screen" : "Done") + '</button>');
+      $("mx").onclick = () => { closeModal(); if (wasCreate) enterManager(); };
+    } catch (e){ shakePins("Couldn't save the PIN. Try again."); }
+  }
+}
+$("mgrBtn").onclick = () => S.isManager ? enterManager() : openPin("enter");
+$("changePin").onclick = () => openPin("change");
+
+/* ================= manager view ================= */
+let idleT = null;
+function bumpIdle(){ clearTimeout(idleT); if (S.mgr && !S.isManager) idleT = setTimeout(exitManager, 5*60*1000); }
+["pointerdown","keydown","input"].forEach(ev => document.addEventListener(ev, bumpIdle, true));
+
+function enterManager(){
+  S.mgr = true; S.day = "all"; S.edits = {};
+  S.weekStart = mondayOf(dayKey(Date.now()));
+  showView("mgrView");
+  window.scrollTo(0,0);
+  $("addDate").value = dayKey(Date.now());
+  subscribeWeek(); renderManager(); bumpIdle();
+  sweepOldPhotos();
+}
+/* Photos are kept 8 weeks, then deleted. Runs when a manager opens the screen. */
+async function sweepOldPhotos(){
+  try {
+    const cutoff = Date.now() - 56*86400000;
+    const old = await S.db.collection("photos").where("at", "<", cutoff).limit(200).get();
+    for (const d of old.docs){ await S.db.collection("photos").doc(d.id).delete(); }
+  } catch (e){}
+}
+function exitManager(){
+  S.mgr = false; clearTimeout(idleT);
+  if (unsubWeek){ unsubWeek(); unsubWeek = null; }
+  if (unsubPhotos){ unsubPhotos(); unsubPhotos = null; }
+  closeModal();
+  showView("clockView");
+  $("search").value = ""; renderGrid(); window.scrollTo(0,0);
+}
+$("lockBtn").onclick = exitManager;
+$("prevWk").onclick = () => { S.weekStart = addDays(S.weekStart,-7); S.day = "all"; S.edits = {}; subscribeWeek(); renderManager(); };
+$("nextWk").onclick = () => { S.weekStart = addDays(S.weekStart, 7); S.day = "all"; S.edits = {}; subscribeWeek(); renderManager(); };
+$("thisWk").onclick = () => { S.weekStart = mondayOf(dayKey(Date.now())); S.day = "all"; S.edits = {}; subscribeWeek(); renderManager(); };
+
+let unsubPhotos = null;
+function subscribeWeek(){
+  if (unsubWeek){ unsubWeek(); unsubWeek = null; }
+  if (unsubPhotos){ unsubPhotos(); unsubPhotos = null; }
+  S.week = []; S.weekLoaded = false; S.photos = new Map();
+  if (!S.db) return;
+  const ws = S.weekStart, we = addDays(ws, 6);
+  unsubPhotos = S.db.collection("photos").where("date", ">=", ws).where("date", "<=", we).onSnapshot(snap => {
+    S.photos = new Map(snap.docs.map(d => [d.id, (d.data() || {}).data]));
+    renderManagerSoon();
+  }, () => {});
+  unsubWeek = S.db.collection("shifts").where("date", ">=", ws).where("date", "<=", we).onSnapshot(snap => {
+    S.week = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+    S.weekLoaded = true;
+    renderManagerSoon();
+  }, err => { S.weekLoaded = true; S.weekErr = true; renderManagerSoon(); });
+}
+let pendingRender = false;
+function renderManagerSoon(){
+  if (!S.mgr) return;
+  const t = document.activeElement;
+  if (t && $("shiftTbl").contains(t) && (t.tagName === "INPUT")){ pendingRender = true; return; }
+  renderManager();
+}
+$("shiftTbl").addEventListener("focusout", () => setTimeout(() => { if (pendingRender && !$("shiftTbl").contains(document.activeElement)){ pendingRender = false; renderManager(); } }, 0));
+
+function weekShiftsFiltered(){
+  const list = S.week.slice().sort((a,b) => (a.worker||"").localeCompare(b.worker||"") || a.on - b.on);
+  return S.day === "all" ? list : list.filter(s => s.date === S.day);
+}
+function workerName(s){ const w = S.workers.get(s.workerId); return w ? w.name : (s.worker || "Unknown"); }
+
+function renderManager(){
+  if (!S.mgr) return;
+  const ws = S.weekStart, we = addDays(ws,6), today = dayKey(Date.now());
+  $("wkLbl").textContent = keyLabel(ws, true) + " – " + keyLabel(we, true);
+  $("thisWk").disabled = ws === mondayOf(today);
+
+  // day chips
+  const counts = {}; S.week.forEach(s => counts[s.date] = (counts[s.date]||0) + 1);
+  let chips = '<button class="chip' + (S.day==="all" ? " sel" : "") + '" data-day="all">Whole week <span class="c">' + S.week.length + '</span></button>';
+  for (let i=0;i<7;i++){
+    const k = addDays(ws,i);
+    chips += '<button class="chip' + (S.day===k ? " sel" : "") + (k===today ? " today" : "") + '" data-day="' + k + '">' + keyLabel(k,true) + (counts[k] ? ' <span class="c">' + counts[k] + '</span>' : '') + '</button>';
+  }
+  $("chips").innerHTML = chips;
+
+  const list = weekShiftsFiltered();
+  const scope = S.day === "all" ? "this week" : "on " + keyLabel(S.day, true);
+  $("shiftsTitle").textContent = "Shifts " + scope;
+  $("hoursTitle").textContent = "Hours " + scope;
+
+  // stats
+  let tH = 0, tB = 0, tP = 0, closed = 0;
+  list.forEach(s => { const c = calc(s.on, s.off); if (c){ tH += c.hrs; tB += c.brk; tP += c.paid; closed++; } });
+  const people = new Set(list.map(s => s.workerId)).size;
+  $("stats").innerHTML =
+    '<div class="stat"><label>Shifts</label><b class="num">' + list.length + '</b></div>' +
+    '<div class="stat"><label>Workers</label><b class="num">' + people + '</b></div>' +
+    '<div class="stat"><label>Unpaid breaks</label><b class="num">' + f2(tB) + ' h</b></div>' +
+    '<div class="stat dark"><label>Paid hours</label><b class="num">' + f2(tP) + ' h</b></div>';
+
+  // still-on alert
+  const openNow = list.filter(s => s.off == null);
+  $("openAlert").innerHTML = openNow.length ? '<div class="alert"><span>Still clocked on:</span> ' +
+    openNow.map(s => esc(workerName(s)) + ' <span class="muted" style="font-weight:500">(since ' + niceTime(s.on) + (s.date !== today ? ", " + keyLabel(s.date) : "") + ')</span>').join(", ") +
+    '<span style="font-weight:500">Clocked-on shifts aren\'t counted in hours until they have a clock-off.</span></div>' : "";
+
+  // shift table
+  const T = $("shiftTbl");
+  if (!S.weekLoaded){ T.innerHTML = '<tr><td class="muted" style="padding:24px 20px">Loading shifts…</td></tr>'; }
+  else if (!list.length){ T.innerHTML = '<tr><td class="muted" style="padding:24px 20px">No shifts ' + esc(scope) + '.</td></tr>'; }
+  else {
+    T.innerHTML = '<thead><tr><th>Worker</th><th>Date</th><th>Clock on</th><th>Clock off</th><th class="r">Shift</th><th class="r">Unpaid break</th><th class="r">Paid hours</th><th></th></tr></thead><tbody>' +
+      list.map(s => {
+        const e = S.edits[s.id] || {};
+        const dv = e.date ?? s.date, onv = e.on ?? hhmm(s.on), offv = e.off ?? (s.off != null ? hhmm(s.off) : "");
+        // Unedited rows use the exact saved times; edited rows use what's typed
+        const p = S.edits[s.id] ? previewTimes(dv, onv, offv) : { on: s.on, off: s.off };
+        const c = p && p.off != null ? calc(p.on, p.off) : null;
+        const dirty = !!(S.edits[s.id] && (dv !== s.date || onv !== hhmm(s.on) || offv !== (s.off != null ? hhmm(s.off) : "")));
+        const nextDay = p && p.off != null && dayKey(p.off) !== dv;
+        const actions = S.confirmDel === s.id
+          ? '<span class="muted" style="font-size:14px;margin-right:6px">Delete this shift?</span><button class="btn small danger" data-act="del-yes" data-id="' + esc(s.id) + '">Delete</button> <button class="btn small" data-act="del-no">Keep</button>'
+          : '<button class="btn small' + (dirty ? " primary" : "") + '" data-act="save" data-id="' + esc(s.id) + '"' + (dirty ? "" : " disabled") + '>Save</button> <button class="btn small" data-act="del" data-id="' + esc(s.id) + '">Delete</button>';
+        return '<tr data-id="' + esc(s.id) + '">' +
+          '<td class="wname">' + esc(workerName(s)) + '</td>' +
+          '<td><input type="date" data-f="date" value="' + esc(dv) + '"' + (dv !== s.date ? ' class="dirty"' : '') + '></td>' +
+          '<td>' + photoThumb(s, "on") + '<input type="time" data-f="on" value="' + esc(onv) + '"' + (onv !== hhmm(s.on) ? ' class="dirty"' : '') + '></td>' +
+          '<td>' + photoThumb(s, "off") + '<input type="time" data-f="off" value="' + esc(offv) + '"' + (offv !== (s.off != null ? hhmm(s.off) : "") ? ' class="dirty"' : '') + '>' + (nextDay ? '<span class="nextday">+1 day</span>' : '') + (s.off == null && !offv ? ' <span class="tag">On shift</span>' : '') + '</td>' +
+          '<td class="r num">' + (c ? dur(p.off - p.on) : "–") + '</td>' +
+          '<td class="r num">' + (c ? (c.brk ? "0.50" : "–") : "–") + '</td>' +
+          '<td class="r num"><b>' + (c ? f2(c.paid) : "–") + '</b></td>' +
+          '<td class="r">' + actions + '</td></tr>';
+      }).join("") + '</tbody>';
+  }
+
+  // hours table
+  const H = $("hoursTbl");
+  const by = new Map();
+  list.forEach(s => {
+    const k = s.workerId; if (!by.has(k)) by.set(k, { name: workerName(s), n: 0, h: 0, b: 0, p: 0, open: false });
+    const r = by.get(k); const c = calc(s.on, s.off);
+    if (c){ if (c.hrs > 0) r.n++; r.h += c.hrs; r.b += c.brk; r.p += c.paid; } else r.open = true;
+  });
+  const rows = [...by.values()].sort((a,b) => a.name.localeCompare(b.name));
+  if (!rows.length) H.innerHTML = '<tr><td class="muted" style="padding:24px 20px">Nobody has worked ' + esc(scope) + ' yet.</td></tr>';
+  else {
+    let n=0,h=0,b=0,p=0; rows.forEach(r => { n+=r.n; h+=r.h; b+=r.b; p+=r.p; });
+    H.innerHTML = '<thead><tr><th>Worker</th><th class="r">Shifts</th><th class="r">Shift hours</th><th class="r">Unpaid breaks</th><th class="r">Paid hours</th></tr></thead><tbody>' +
+      rows.map(r => '<tr><td class="wname">' + esc(r.name) + (r.open ? ' <span class="tag">On shift</span>' : '') + '</td><td class="r num">' + r.n + '</td><td class="r num">' + f2(r.h) + '</td><td class="r num">' + f2(r.b) + '</td><td class="r num"><b>' + f2(r.p) + '</b></td></tr>').join("") +
+      '</tbody><tfoot><tr><td>Total</td><td class="r num">' + n + '</td><td class="r num">' + f2(h) + '</td><td class="r num">' + f2(b) + '</td><td class="r num">' + f2(p) + '</td></tr></tfoot>';
+  }
+
+  // add-shift worker list + workers chips
+  const act = activeWorkers();
+  const sel = $("addWorker"); const prev = sel.value;
+  sel.innerHTML = act.map(w => '<option value="' + esc(w.id) + '">' + esc(w.name) + '</option>').join("");
+  if (prev && act.some(w => w.id === prev)) sel.value = prev;
+  if (S.day !== "all" && !$("addDate").dataset.touched) $("addDate").value = S.day;
+
+  $("wkCount").textContent = act.length + (act.length === 1 ? " worker" : " workers");
+  $("wchips").innerHTML = act.map(w => S.confirmRemove === w.id
+    ? '<span class="wchip confirm"><span>Remove ' + esc(w.name) + '? Their past shifts stay.</span><button class="btn small danger" data-act="rm-yes" data-id="' + esc(w.id) + '" style="width:auto;border-radius:10px">Remove</button><button class="btn small" data-act="rm-no" style="width:auto;border-radius:10px;color:var(--ink)">Keep</button></span>'
+    : '<span class="wchip">' + esc(w.name) + '<button data-act="rm" data-id="' + esc(w.id) + '" aria-label="Remove ' + esc(w.name) + '">×</button></span>').join("") ||
+    ('<span class="muted">No workers yet.</span>' + (S.workers.size ? '' : ' <button class="btn small primary" data-act="seed">Add the Starlight staff list (' + STARTER_STAFF.length + ' names)</button>'));
+}
+
+function photoThumb(s, which){
+  const key = which === "off" ? s.id + "_off" : s.id;
+  const src = S.photos.get(key);
+  if (src && /^data:image\/jpeg;base64,/.test(src)) return '<button class="thumb" data-act="photo" data-id="' + esc(s.id) + '" data-which="' + which + '" style="background:url(' + esc(src) + ') center/cover" aria-label="See clock-' + which + ' photo"></button>';
+  if (which === "off" && s.off == null) return '<span class="nothumb" style="visibility:hidden"></span>';
+  const had = which === "off" ? s.hasOffPhoto : s.hasPhoto;
+  return '<span class="nothumb" title="' + (had ? "Photo deleted after 8 weeks" : "No photo") + '"></span>';
+}
+/* turn date + "HH:MM" inputs into times; clock-off before clock-on = next day */
+function previewTimes(date, on, off){
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(on)) return null;
+  const [y,m,d] = date.split("-").map(Number);
+  const [oh,om] = on.split(":").map(Number);
+  const onMs = wallToMs(y,m,d,oh,om);
+  let offMs = null;
+  if (/^\d{2}:\d{2}$/.test(off)){
+    const [fh,fm] = off.split(":").map(Number);
+    offMs = wallToMs(y,m,d,fh,fm);
+    if (offMs < onMs){ const n = addDays(date,1).split("-").map(Number); offMs = wallToMs(n[0],n[1],n[2],fh,fm); }
+  }
+  return { on: onMs, off: offMs };
+}
+
+$("chips").addEventListener("click", e => {
+  const b = e.target.closest(".chip"); if (!b) return;
+  S.day = b.dataset.day; renderManager();
+});
+function onRowEdit(e){
+  const inp = e.target.closest("input"); if (!inp) return;
+  const id = inp.closest("tr").dataset.id;
+  const s = S.week.find(x => x.id === id); if (!s) return;
+  const e0 = S.edits[id] || (S.edits[id] = { date: s.date, on: hhmm(s.on), off: s.off != null ? hhmm(s.off) : "" });
+  e0[inp.dataset.f] = inp.value;
+  // update this row in place so focus stays put
+  const tr = inp.closest("tr");
+  const p = previewTimes(e0.date, e0.on, e0.off);
+  const c = p && p.off != null ? calc(p.on, p.off) : null;
+  const cells = tr.querySelectorAll("td");
+  cells[4].textContent = c ? dur(p.off - p.on) : "–";
+  cells[5].textContent = c ? (c.brk ? "0.50" : "–") : "–";
+  cells[6].innerHTML = "<b>" + (c ? f2(c.paid) : "–") + "</b>";
+  inp.classList.add("dirty");
+  const sv = tr.querySelector('[data-act="save"]'); if (sv){ sv.disabled = false; sv.classList.add("primary"); }
+}
+$("shiftTbl").addEventListener("input", onRowEdit);
+$("shiftTbl").addEventListener("change", onRowEdit);
+$("shiftTbl").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const id = b.dataset.id, act = b.dataset.act;
+  if (act === "photo"){
+    const which = b.dataset.which;
+    const s = S.week.find(x => x.id === id); const src = S.photos.get(which === "off" ? id + "_off" : id); if (!s || !src) return;
+    const t = which === "off" ? s.off : s.on;
+    showModal('<img class="bigphoto" alt="" src="' + esc(src) + '"><h2 style="font-size:28px">' + esc(workerName(s)) + '</h2><p class="sub num">Clocked ' + which + ' ' + esc(keyLabel(dayKey(t), true)) + ' at ' + niceTime(t) + '</p><button class="btn big" id="mx">Close</button>');
+    $("mx").onclick = closeModal; return;
+  }
+  if (act === "del"){ S.confirmDel = id; return renderManager(); }
+  if (act === "del-no"){ S.confirmDel = null; return renderManager(); }
+  if (act === "del-yes"){
+    b.disabled = true;
+    try { await S.db.collection("shifts").doc(id).delete(); S.db.collection("photos").doc(id).delete().catch(() => {}); S.db.collection("photos").doc(id + "_off").delete().catch(() => {}); S.week = S.week.filter(x => x.id !== id); S.open.delete(id); } catch (err){ flash("dlMsg", "Couldn't delete that shift. Try again.", true); }
+    S.confirmDel = null; delete S.edits[id]; renderManager(); renderGrid(); return;
+  }
+  if (act === "save"){
+    const s = S.week.find(x => x.id === id); const ed = S.edits[id]; if (!s || !ed) return;
+    const p = previewTimes(ed.date, ed.on, ed.off);
+    if (!p){ return flash("dlMsg", "Check the date and clock-on time for " + workerName(s) + ".", true); }
+    if (p.off != null && (p.off - p.on) > 20*3600000) return flash("dlMsg", "That shift would be over 20 hours. Check the times.", true);
+    b.disabled = true; b.textContent = "Saving…";
+    const upd = { date: ed.date, on: p.on, off: p.off, open: p.off == null, updatedAt: Date.now(), source: "edited" };
+    try {
+      await S.db.collection("shifts").doc(id).update(upd);
+      Object.assign(s, upd); delete S.edits[id];
+      if (upd.open) S.open.set(id, Object.assign({}, s)); else S.open.delete(id);
+      flash("dlMsg", "Saved " + workerName(s) + "'s shift.");
+    } catch (err){ flash("dlMsg", "Couldn't save. Try again.", true); }
+    renderManager(); renderGrid();
+  }
+});
+
+function flash(id, text, bad){
+  const el = $(id); el.textContent = text; el.className = "msg " + (bad ? "err" : "ok");
+  clearTimeout(el._t); el._t = setTimeout(() => { el.textContent = ""; }, 5000);
+}
+
+$("addDate").addEventListener("input", e => e.target.dataset.touched = "1");
+$("addForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const wid = $("addWorker").value, date = $("addDate").value, on = $("addOn").value, off = $("addOff").value;
+  if (!wid) return flash("addMsg", "Add a worker first.", true);
+  if (!date || !on || !off) return flash("addMsg", "Fill in the date, clock-on and clock-off.", true);
+  const p = previewTimes(date, on, off);
+  if (!p || p.off == null) return flash("addMsg", "Check the times.", true);
+  if (p.off - p.on > 20*3600000) return flash("addMsg", "That shift would be over 20 hours. Check the times.", true);
+  const w = S.workers.get(wid);
+  const id = wid + "_" + p.on;
+  try {
+    await S.db.collection("shifts").doc(id).set({ workerId: wid, worker: w.name, date, on: p.on, off: p.off, open: false, source: "manual", updatedAt: Date.now() });
+    const c = calc(p.on, p.off);
+    flash("addMsg", "Added " + w.name + ", " + keyLabel(date, true) + ", " + niceTime(p.on) + "–" + niceTime(p.off) + " (" + f2(c.paid) + " paid hrs).");
+    $("addOn").value = ""; $("addOff").value = "";
+    if (date < S.weekStart || date > addDays(S.weekStart,6)){ S.weekStart = mondayOf(date); S.day = "all"; subscribeWeek(); renderManager(); }
+  } catch (err){ flash("addMsg", "Couldn't add the shift. Try again.", true); }
+});
+
+const STARTER_STAFF = ["Abdul Khalifa","Adam El Eche","Adam Jabakhanji","Adam Nab","Ahmad Alsafi","Alaa Sadek","Ali Hayek","Ali Osseili","Fares El Arja","Hadi Osseili","Hamza Khaled","Hamza Sari","Hassan Alsharia","Huss Mougarbel","Imran El Cheikh","Jad Salamah","Jamal Abulatif","Khaled El Breze","Khoder Mahmoud","Krishan Singh","Muhammad Bernard","Muhammad Dabousi","Sajad Alsafi","Sev Bassil","Shane O'Callaghan","Skaff Muhannad"];
+$("wchips").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const id = b.dataset.id, act = b.dataset.act;
+  if (act === "seed"){
+    b.disabled = true; b.textContent = "Adding…";
+    try {
+      for (const name of STARTER_STAFF){
+        const wid = slug(name);
+        await S.db.collection("workers").doc(wid).set({ name, active: true, updatedAt: Date.now() });
+        S.workers.set(wid, { name, active: true });
+      }
+      flash("workerMsg", STARTER_STAFF.length + " workers added.");
+    } catch (err){ flash("workerMsg", "Couldn't add them all. Try again.", true); }
+    renderManager(); renderGrid(); return;
+  }
+  if (act === "rm"){ S.confirmRemove = id; return renderManager(); }
+  if (act === "rm-no"){ S.confirmRemove = null; return renderManager(); }
+  if (act === "rm-yes"){
+    const w = S.workers.get(id);
+    try { await S.db.collection("workers").doc(id).set({ name: w.name, active: false, updatedAt: Date.now() }); w.active = false; flash("workerMsg", w.name + " removed. Their past shifts are kept."); }
+    catch (err){ flash("workerMsg", "Couldn't remove. Try again.", true); }
+    S.confirmRemove = null; renderManager(); renderGrid();
+  }
+});
+$("workerForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const name = $("newWorker").value.replace(/\s+/g, " ").trim();
+  if (!name) return;
+  for (const [id, w] of S.workers){
+    if (w.name.toLowerCase() === name.toLowerCase()){
+      if (w.active !== false) return flash("workerMsg", name + " is already on the list.", true);
+      try { await S.db.collection("workers").doc(id).set({ name: w.name, active: true, updatedAt: Date.now() }); w.active = true; $("newWorker").value = ""; flash("workerMsg", w.name + " is back on the list."); renderManager(); renderGrid(); }
+      catch (err){ flash("workerMsg", "Couldn't add. Try again.", true); }
+      return;
+    }
+  }
+  let id = slug(name); let n = 2; while (S.workers.has(id)) id = slug(name) + "-" + n++;
+  try {
+    await S.db.collection("workers").doc(id).set({ name, active: true, updatedAt: Date.now() });
+    S.workers.set(id, { name, active: true });
+    $("newWorker").value = ""; flash("workerMsg", name + " added.");
+    renderManager(); renderGrid();
+  } catch (err){ flash("workerMsg", err && err.code === "quota_exceeded" ? "The timesheet is full. Delete some old shifts first." : "Couldn't add. Try again.", true); }
+});
+
+/* ================= Excel download ================= */
+function loadScript(src){
+  return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+}
+async function ensureExcel(){
+  if (!window.ExcelJS){
+    try { await loadScript("https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"); }
+    catch (e){ await loadScript("https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"); }
+  }
+  if (!window.buildTimesheetWorkbook) await loadScript("timesheet-excel.js");
+}
+function saveFile(blob, name){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+function wallDate(ms){ const p = parts(ms); return new Date(Date.UTC(p.y, p.m-1, p.d, p.h, p.mi, p.s)); }
+$("dlBtn").onclick = async () => {
+  const btn = $("dlBtn");
+  btn.disabled = true;
+  try {
+    await ensureExcel();
+    const ws = S.weekStart, we = addDays(ws,6);
+    const shifts = S.week.map(s => ({
+      worker: workerName(s),
+      date: new Date(keyToUTC(s.date)),
+      on: wallDate(s.on),
+      off: s.off != null ? wallDate(s.off) : null,
+    }));
+    const wb = window.buildTimesheetWorkbook(window.ExcelJS, {
+      title: "Warehouse Timesheet",
+      weekLabel: keyLabel(ws, true) + " – " + keyLabel(we, true) + " " + ws.slice(0,4),
+      workers: activeWorkers().map(w => w.name),
+      shifts,
+    });
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    saveFile(blob, "Warehouse_Timesheet_" + ws + "_to_" + we + ".xlsx");
+    const openN = S.week.filter(s => s.off == null).length;
+    flash("dlMsg", "Downloaded." + (openN ? " " + openN + " shift" + (openN>1?"s were":" was") + " still clocked on, so " + (openN>1?"they have":"it has") + " no clock-off yet." : ""));
+  } catch (err){
+    flash("dlMsg", "Couldn't make the Excel file. Check the internet and try again.", true);
+  } finally { btn.disabled = false; }
+};
+
+/* ================= connect ================= */
+function setLive(ok, txt){
+  $("liveDot").className = "dot" + (ok ? "" : " idle");
+  $("liveTxt").textContent = txt;
+}
+function banner(txt, bad){
+  const b = $("connBanner");
+  if (!txt){ b.classList.add("hidden"); return; }
+  b.textContent = txt; b.className = "banner" + (bad ? " bad" : "");
+}
+/* Wraps Firestore in the small API the rest of the page uses.
+   Writes made while offline are kept on the device and sent when the internet is back. */
+function makeDb(fs, db){
+  const settle = p => Promise.race([p, new Promise(r => setTimeout(r, 6000))]);
+  const wrap = d => ({ id: d.id, exists: true, data: () => d.data() });
+  function q(col, filters, lim){
+    const cons = filters.map(f => fs.where(f[0], f[1], f[2]));
+    if (lim) cons.push(fs.limit(lim));
+    return cons.length ? fs.query(fs.collection(db, col), ...cons) : fs.collection(db, col);
+  }
+  function dref(path){
+    const r = fs.doc(db, path);
+    return {
+      id: r.id,
+      set: d => settle(fs.setDoc(r, d)),
+      update: d => settle(fs.updateDoc(r, d)),
+      delete: () => settle(fs.deleteDoc(r)),
+      onSnapshot: (next, err) => fs.onSnapshot(r, { includeMetadataChanges: true },
+        x => next({ id: x.id, exists: x.exists(), data: () => x.data(), metadata: { fromCache: x.metadata.fromCache } }), err),
+    };
+  }
+  function qb(col, filters, lim){
+    return {
+      where: (f, o, v) => qb(col, filters.concat([[f, o, v]]), lim),
+      limit: n => qb(col, filters, n),
+      get: async () => { const x = await fs.getDocs(q(col, filters, lim)); return { docs: x.docs.map(wrap) }; },
+      onSnapshot: (next, err) => fs.onSnapshot(q(col, filters, lim), { includeMetadataChanges: true },
+        x => next({ docs: x.docs.map(wrap), metadata: { fromCache: x.metadata.fromCache } }), err),
+      doc: id => dref(col + "/" + id),
+    };
+  }
+  return { collection: c => qb(c, [], 0), doc: dref };
+}
+
+const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
+let fbAuth = null, authApi = null, started = false;
+
+function showView(name){
+  ["loginView", "clockView", "mgrView"].forEach(v => $(v).classList.toggle("hidden", v !== name));
+}
+
+function startData(db){
+  if (started) return; started = true;
+  S.db = db;
+  renderGrid();
+  const loadTimer = setTimeout(() => { if (!S.connected){ setLive(false, "Can't connect"); banner("Can't reach the timesheet right now. Check the internet connection. Clock-ons are saved on this iPad and sent when it's back.", true); } }, 10000);
+  let got = 0;
+  const ready = () => { if (++got >= 2 && !S.connected){ S.connected = true; clearTimeout(loadTimer); banner(""); setLive(true, "Live · times are Sydney time"); renderGrid(); } };
+  const lost = () => { setLive(false, "Disconnected"); banner("Lost connection to the timesheet. Reload the page.", true); };
+
+  db.collection("workers").onSnapshot(snap => {
+    S.workers = new Map(snap.docs.map(d => [d.id, d.data()]));
+    if (!snap.metadata.fromCache) ready();
+    renderGrid(); renderManagerSoon();
+  }, lost);
+  db.collection("shifts").where("open", "==", true).onSnapshot(snap => {
+    S.open = new Map(snap.docs.map(d => [d.id, Object.assign({ id: d.id }, d.data())]));
+    if (!snap.metadata.fromCache) ready();
+    renderGrid();
+  }, lost);
+  db.doc("config/settings").onSnapshot(snap => {
+    S.settings = snap.exists ? snap.data() : null;
+    if (!snap.metadata.fromCache) S.settingsLoaded = true;
+  }, () => {});
+  window.addEventListener("online", () => { setLive(true, "Live · times are Sydney time"); banner(""); });
+  window.addEventListener("offline", () => { setLive(false, "Offline · clock-ons will sync"); });
+}
+
+function signedIn(email){
+  const cfg = window.CLOCK_CONFIG || {};
+  const managers = (cfg.managers || []).map(e => String(e).toLowerCase());
+  S.isManager = managers.includes(String(email || "").toLowerCase());
+  $("lockLbl").textContent = S.isManager ? "Clock screen" : "Lock & back to clock";
+  if (S.isManager){ showView("mgrView"); enterManager(); }
+  else showView("clockView");
+}
+
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("loginBtn").disabled = true; $("loginMsg").textContent = "";
+  try { await authApi.signInWithEmailAndPassword(fbAuth, $("loginEmail").value.trim(), $("loginPass").value); }
+  catch (err){ $("loginMsg").textContent = "That email or password didn't work."; }
+  $("loginBtn").disabled = false;
+});
+$("signOutBtn").onclick = async () => {
+  if (window.__MOCK_DB) return location.reload();
+  await authApi.signOut(fbAuth);
+  location.reload();
+};
+
+(async function connect(){
+  // Test harness: a fake database, no sign-in
+  if (window.__MOCK_DB){ signedIn(window.__MOCK_EMAIL || ""); startData(window.__MOCK_DB); return; }
+  const cfg = window.CLOCK_CONFIG;
+  if (!cfg || !cfg.firebase || !cfg.firebase.apiKey){
+    showView("clockView");
+    setLive(false, "Not set up");
+    banner("This time clock hasn't been connected to its database yet (config.js is empty).", true);
+    return;
+  }
+  try {
+    const [appMod, authMod, fsMod] = await Promise.all([
+      import(FB + "firebase-app.js"), import(FB + "firebase-auth.js"), import(FB + "firebase-firestore.js")]);
+    const app = appMod.initializeApp(cfg.firebase);
+    authApi = authMod; fbAuth = authMod.getAuth(app);
+    await authMod.setPersistence(fbAuth, authMod.browserLocalPersistence);
+    let fdb;
+    try { fdb = fsMod.initializeFirestore(app, { localCache: fsMod.persistentLocalCache() }); }
+    catch (e){ fdb = fsMod.getFirestore(app); }
+    authMod.onAuthStateChanged(fbAuth, user => {
+      if (!user){ showView("loginView"); return; }
+      signedIn(user.email);
+      startData(makeDb(fsMod, fdb));
+    });
+  } catch (err){
+    showView("clockView");
+    setLive(false, "Offline");
+    banner("Couldn't load the time clock. Check the internet connection, then reload.", true);
+  }
+})();
+</script>
+</body>
+</html>
