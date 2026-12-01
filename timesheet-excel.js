@@ -47,13 +47,14 @@
     // ---------------- Shifts ----------------
     var ws = wb.addWorksheet("Shifts", { views: [{ state: "frozen", ySplit: 4 }] });
     ws.columns = [
-      { width: 20 }, { width: 14 }, { width: 18 }, { width: 18 }, { width: 13 }, { width: 15 }, { width: 13 }
+      { width: 20 }, { width: 14 }, { width: 18 }, { width: 18 }, { width: 13 }, { width: 15 }, { width: 13 }, { width: 14 }
     ];
+    var types = input.shiftTypes || [];
     ws.getCell("A1").value = (input.title || "Warehouse Timesheet") + (input.weekLabel ? " — " + input.weekLabel : "");
     ws.getCell("A1").font = { bold: true, size: 14 };
     ws.getCell("A2").value = "Clock on/off times come from the iPad time clock (Manager → Download Excel). Shifts over 8 hours have a 30 minute unpaid break taken off automatically.";
     ws.getCell("A2").font = { size: 10, color: { argb: "FF595959" } };
-    header(ws, 4, ["Worker", "Date", "Clock on", "Clock off", "Shift hours", "Unpaid break (hrs)", "Paid hours"]);
+    header(ws, 4, ["Worker", "Date", "Clock on", "Clock off", "Shift hours", "Unpaid break (hrs)", "Paid hours"].concat(types.length ? ["Shift type"] : []));
 
     var first = 5;
     var rows = Math.max(shifts.length, 1);
@@ -77,6 +78,11 @@
       row.getCell(6).value = { formula: 'IF(E' + n + '="","",IF(E' + n + '>8,0.5,0))', result: brk === null ? "" : brk };
       row.getCell(7).value = { formula: 'IF(E' + n + '="","",E' + n + '-F' + n + ')', result: paid === null ? "" : paid };
 
+      if (types.length) {
+        row.getCell(8).value = s && s.area ? s.area : null;
+        row.getCell(8).border = BORDER;
+        row.getCell(8).font = { size: 10 };
+      }
       for (var c = 1; c <= 7; c++) {
         var cell = row.getCell(c);
         cell.border = BORDER;
@@ -116,10 +122,10 @@
 
     // ---------------- Hours per worker ----------------
     var hp = wb.addWorksheet("Hours per worker", { views: [{ state: "frozen", ySplit: 4 }] });
-    hp.columns = [{ width: 20 }, { width: 10 }, { width: 13 }, { width: 16 }, { width: 13 }];
+    hp.columns = [{ width: 20 }, { width: 10 }, { width: 13 }, { width: 16 }, { width: 13 }].concat(types.map(function () { return { width: 16 }; }));
     hp.getCell("A1").value = "Hours per worker" + (input.weekLabel ? " — " + input.weekLabel : "");
     hp.getCell("A1").font = { bold: true, size: 14 };
-    header(hp, 4, ["Worker", "Shifts", "Shift hours", "Unpaid breaks (hrs)", "Paid hours"]);
+    header(hp, 4, ["Worker", "Shifts", "Shift hours", "Unpaid breaks (hrs)", "Paid hours"].concat(types.map(function (t) { return t + " paid hrs"; })));
     var hFirst = 5;
     workers.forEach(function (name, idx) {
       var n = hFirst + idx;
@@ -136,6 +142,13 @@
       row.getCell(3).value = { formula: "SUMIFS(Shifts!$E:$E,Shifts!$A:$A,A" + n + ")", result: r2(h) };
       row.getCell(4).value = { formula: "SUMIFS(Shifts!$F:$F,Shifts!$A:$A,A" + n + ")", result: r2(b) };
       row.getCell(5).value = { formula: "SUMIFS(Shifts!$G:$G,Shifts!$A:$A,A" + n + ")", result: r2(h - b) };
+      types.forEach(function (t, ti) {
+        var tp = 0;
+        mine.forEach(function (s) { if (s.area === t) { var x = r2((serial(s.off) - serial(s.on)) * 24); tp += x - (x > 8 ? 0.5 : 0); } });
+        var cell = row.getCell(6 + ti);
+        cell.value = { formula: 'SUMIFS(Shifts!$G:$G,Shifts!$A:$A,A' + n + ',Shifts!$H:$H,"' + t.replace(/"/g, '""') + '")', result: r2(tp) };
+        cell.border = BORDER; cell.font = { size: 10 }; cell.numFmt = "0.00"; cell.alignment = { horizontal: "right" };
+      });
       for (var c = 1; c <= 5; c++) {
         var cell = row.getCell(c);
         cell.border = BORDER;
@@ -153,6 +166,13 @@
       var x = r2((serial(s.off) - serial(s.on)) * 24), b = x > 8 ? 0.5 : 0;
       if (x > 0) hTot[0]++;
       hTot[1] += x; hTot[2] += b; hTot[3] += x - b;
+    });
+    types.forEach(function (t, ti) {
+      var col = String.fromCharCode(70 + ti), tt = 0;
+      shifts.forEach(function (s) { if (s.off && s.area === t) { var x = r2((serial(s.off) - serial(s.on)) * 24); tt += x - (x > 8 ? 0.5 : 0); } });
+      var cell = ht.getCell(6 + ti);
+      cell.value = { formula: "SUM(" + col + hFirst + ":" + col + hLast + ")", result: r2(tt) };
+      cell.font = { bold: true, size: 11 }; cell.fill = TOTAL_FILL; cell.border = BORDER; cell.numFmt = "0.00";
     });
     ["B", "C", "D", "E"].forEach(function (col, k) {
       var cell = ht.getCell(2 + k);
