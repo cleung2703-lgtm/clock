@@ -10,5 +10,8 @@ window.CLOCK_CONFIG = {
     appId: "1:1056603924675:web:118cb913a647206e199a76"
   },
   // Logins that open straight into the manager screen (no PIN needed)
-  managers: ["chelsea@sydneyfireworks.com.au", "c.leung2703@gmail.com"]
+  managers: ["chelsea@sydneyfireworks.com.au", "c.leung2703@gmail.com"],
+  // These workers pick a shift type when they clock on (names as on the clock screen)
+  shiftTypeWorkers: ["Adam El Eche", "Hamza Sari"],
+  shiftTypes: ["Warehouse", "Production"]
 };
