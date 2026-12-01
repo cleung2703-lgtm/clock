@@ -115,6 +115,19 @@
   .stat b{display:block;font-size:30px;letter-spacing:-.02em;margin-top:4px}
   .stat.dark{background:var(--ink);color:#fff;border-color:var(--ink)}
   .stat.dark label{color:#b9bcc3}
+  .wages{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:-10px 0 22px}
+  .stat.wage{background:var(--on-bg);border-color:var(--on-line)}
+  .stat.wage label{color:var(--on)}
+  .stat.wage.solid{background:var(--on);border-color:var(--on);color:#fff}
+  .stat.wage.solid label{color:#d6f0df}
+  .stat small{display:block;font-size:13px;font-weight:600;margin-top:4px;opacity:.8}
+  .wchip .ratebtn{width:auto;height:30px;border-radius:999px;padding:0 10px;font-size:13px;font-weight:700;background:var(--card);color:var(--on);margin-left:4px}
+  .wchip .ratebtn:hover{background:var(--on-bg);color:var(--on)}
+  .wchip .ratebtn.none{color:var(--warn)}
+  .wchip .ratebtn.none:hover{background:var(--warn-bg);color:var(--warn)}
+  .rateform{display:grid;gap:14px;margin-bottom:22px}
+  .rateform .field input{width:100%;font-size:20px;height:56px}
+  .ratecell{font-size:14px;white-space:nowrap}
   .panel{background:var(--card);border:1.5px solid var(--line);border-radius:var(--radius);margin-bottom:22px;overflow:hidden}
   .panel h3{margin:0;padding:18px 20px;font-size:20px;letter-spacing:-.01em;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}
   .panel h3 span{font-size:14px;color:var(--ink-3);font-weight:500}
@@ -236,6 +249,7 @@
   <div class="msg" id="dlMsg" style="margin:-4px 0 12px;text-align:right"></div>
   <div class="chips" id="chips"></div>
   <div class="stats" id="stats"></div>
+  <div class="wages" id="wages"></div>
 
   <div id="openAlert"></div>
 
@@ -353,6 +367,34 @@ const f2 = n => n.toFixed(2);
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function slug(s){ return (s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || "w") ; }
 function $(id){ return document.getElementById(id); }
+
+/* ================= pay ================= */
+function money(n){ return "$" + (Math.round(n * 100) / 100).toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+const isNum = v => typeof v === "number" && isFinite(v);
+/* hourly rate for a shift: a shift-type rate if the worker has one, otherwise their normal rate */
+function rateFor(workerId, area){
+  const w = S.workers.get(workerId); if (!w) return null;
+  if (area && w.areaRates && isNum(w.areaRates[area])) return w.areaRates[area];
+  return isNum(w.rate) ? w.rate : null;
+}
+function rateParts(workerId){
+  const w = S.workers.get(workerId); if (!w) return [];
+  const out = [];
+  if (w.areaRates) shiftTypes().forEach(t => { if (isNum(w.areaRates[t])) out.push([t, w.areaRates[t]]); });
+  if (!out.length && isNum(w.rate)) out.push(["", w.rate]);
+  return out;
+}
+/* wages for one shift: paid hours x rate. null = still on shift, NaN = no rate set */
+function shiftPay(s){
+  const c = calc(s.on, s.off); if (!c) return null;
+  const r = rateFor(s.workerId, s.area);
+  return r == null ? NaN : Math.round(c.paid * r * 100) / 100;
+}
+function sumPay(list){
+  let t = 0, miss = 0;
+  list.forEach(s => { const p = shiftPay(s); if (p == null) return; if (isNaN(p)) miss++; else t += p; });
+  return { t: Math.round(t * 100) / 100, miss };
+}
 
 /* ================= state ================= */
 const S = {
@@ -788,6 +830,16 @@ function renderManager(){
     '<div class="stat"><label>Unpaid breaks</label><b class="num">' + f2(tB) + ' h</b></div>' +
     '<div class="stat dark"><label>Paid hours</label><b class="num">' + f2(tP) + ' h</b></div>';
 
+  // wages: the day picked above (or today), and the whole week
+  const dayK = S.day !== "all" ? S.day : (today >= ws && today <= we ? today : null);
+  const wd = dayK ? sumPay(S.week.filter(s => s.date === dayK)) : null;
+  const ww = sumPay(S.week);
+  const missNote = m => m ? '<small>' + m + ' shift' + (m > 1 ? 's have' : ' has') + ' no rate set</small>' : '';
+  $("wages").innerHTML =
+    '<div class="stat wage"><label>Wages ' + (dayK ? (dayK === today ? "today · " : "on ") + esc(keyLabel(dayK, true)) : "for a day") + '</label>' +
+      (wd ? '<b class="num">' + money(wd.t) + '</b>' + missNote(wd.miss) : '<b style="font-size:20px;margin-top:10px">Pick a day above</b>') + '</div>' +
+    '<div class="stat wage solid"><label>Wages ' + (ws === mondayOf(today) ? "this week" : "for the week") + '</label><b class="num">' + money(ww.t) + '</b>' + missNote(ww.miss) + '</div>';
+
   // still-on alert
   const openNow = list.filter(s => s.off == null);
   $("openAlert").innerHTML = openNow.length ? '<div class="alert"><span>Still clocked on:</span> ' +
@@ -832,15 +884,19 @@ function renderManager(){
   list.forEach(s => {
     const k = s.workerId; if (!by.has(k)) by.set(k, { name: workerName(s), n: 0, h: 0, b: 0, p: 0, open: false, areas: {} });
     const r = by.get(k); const c = calc(s.on, s.off);
-    if (c){ if (c.hrs > 0) r.n++; r.h += c.hrs; r.b += c.brk; r.p += c.paid; if (s.area) r.areas[s.area] = (r.areas[s.area] || 0) + c.paid; } else r.open = true;
+    r.id = k;
+    if (c){ if (c.hrs > 0) r.n++; r.h += c.hrs; r.b += c.brk; r.p += c.paid; if (s.area) r.areas[s.area] = (r.areas[s.area] || 0) + c.paid;
+      const pay = shiftPay(s); if (isNaN(pay)) r.miss = true; else r.w = (r.w || 0) + pay; } else r.open = true;
   });
   const rows = [...by.values()].sort((a,b) => a.name.localeCompare(b.name));
   if (!rows.length) H.innerHTML = '<tr><td class="muted" style="padding:24px 20px">Nobody has worked ' + esc(scope) + ' yet.</td></tr>';
   else {
-    let n=0,h=0,b=0,p=0; rows.forEach(r => { n+=r.n; h+=r.h; b+=r.b; p+=r.p; });
-    H.innerHTML = '<thead><tr><th>Worker</th><th class="r">Shifts</th><th class="r">Shift hours</th><th class="r">Unpaid breaks</th><th class="r">Paid hours</th></tr></thead><tbody>' +
-      rows.map(r => '<tr><td class="wname">' + esc(r.name) + (r.open ? ' <span class="tag">On shift</span>' : '') + (Object.keys(r.areas).length ? '<div class="muted num" style="font-weight:500;font-size:13px;margin-top:2px">' + Object.entries(r.areas).map(([a, v]) => esc(a) + ' ' + f2(v) + ' paid hrs').join(' · ') + '</div>' : '') + '</td><td class="r num">' + r.n + '</td><td class="r num">' + f2(r.h) + '</td><td class="r num">' + f2(r.b) + '</td><td class="r num"><b>' + f2(r.p) + '</b></td></tr>').join("") +
-      '</tbody><tfoot><tr><td>Total</td><td class="r num">' + n + '</td><td class="r num">' + f2(h) + '</td><td class="r num">' + f2(b) + '</td><td class="r num">' + f2(p) + '</td></tr></tfoot>';
+    let n=0,h=0,b=0,p=0,wg=0; rows.forEach(r => { n+=r.n; h+=r.h; b+=r.b; p+=r.p; wg+=(r.w||0); });
+    const rateCell = id => { const rp = rateParts(id); return rp.length ? rp.map(([t, v]) => (t ? '<span class="muted">' + esc(t) + '</span> ' : '') + '$' + v + '/h').join('<br>') : '<span class="tag warn">No rate</span>'; };
+    H.innerHTML = '<thead><tr><th>Worker</th><th class="r">Shifts</th><th class="r">Shift hours</th><th class="r">Unpaid breaks</th><th class="r">Paid hours</th><th class="r">Rate</th><th class="r">Wages</th></tr></thead><tbody>' +
+      rows.map(r => '<tr><td class="wname">' + esc(r.name) + (r.open ? ' <span class="tag">On shift</span>' : '') + (Object.keys(r.areas).length ? '<div class="muted num" style="font-weight:500;font-size:13px;margin-top:2px">' + Object.entries(r.areas).map(([a, v]) => esc(a) + ' ' + f2(v) + ' paid hrs').join(' · ') + '</div>' : '') + '</td><td class="r num">' + r.n + '</td><td class="r num">' + f2(r.h) + '</td><td class="r num">' + f2(r.b) + '</td><td class="r num"><b>' + f2(r.p) + '</b></td>' +
+        '<td class="r num ratecell">' + rateCell(r.id) + '</td><td class="r num"><b>' + (r.w != null ? money(r.w) : r.miss ? '–' : money(0)) + '</b>' + (r.miss && r.w != null ? '<div class="muted" style="font-size:12px">some shifts have no rate</div>' : '') + '</td></tr>').join("") +
+      '</tbody><tfoot><tr><td>Total</td><td class="r num">' + n + '</td><td class="r num">' + f2(h) + '</td><td class="r num">' + f2(b) + '</td><td class="r num">' + f2(p) + '</td><td></td><td class="r num">' + money(wg) + '</td></tr></tfoot>';
   }
 
   // add-shift worker list + workers chips
@@ -854,7 +910,7 @@ function renderManager(){
   $("wkCount").textContent = act.length + (act.length === 1 ? " worker" : " workers");
   $("wchips").innerHTML = act.map(w => S.confirmRemove === w.id
     ? '<span class="wchip confirm"><span>Remove ' + esc(w.name) + '? Their past shifts stay.</span><button class="btn small danger" data-act="rm-yes" data-id="' + esc(w.id) + '" style="width:auto;border-radius:10px">Remove</button><button class="btn small" data-act="rm-no" style="width:auto;border-radius:10px;color:var(--ink)">Keep</button></span>'
-    : '<span class="wchip">' + esc(w.name) + '<button data-act="rm" data-id="' + esc(w.id) + '" aria-label="Remove ' + esc(w.name) + '">×</button></span>').join("") ||
+    : '<span class="wchip">' + esc(w.name) + (() => { const rp = rateParts(w.id); return '<button class="ratebtn' + (rp.length ? '' : ' none') + '" data-act="rate" data-id="' + esc(w.id) + '" aria-label="Pay rate for ' + esc(w.name) + '">' + (rp.length ? rp.map(x => '$' + x[1]).join(' / ') + '/h' : 'Set rate') + '</button>'; })() + '<button data-act="rm" data-id="' + esc(w.id) + '" aria-label="Remove ' + esc(w.name) + '">×</button></span>').join("") ||
     ('<span class="muted">No workers yet.</span>' + (S.workers.size ? '' : ' <button class="btn small primary" data-act="seed">Add the Starlight staff list (' + STARTER_STAFF.length + ' names)</button>'));
 }
 
@@ -972,7 +1028,7 @@ $("addForm").addEventListener("submit", async e => {
   } catch (err){ flash("addMsg", "Couldn't add the shift. Try again.", true); }
 });
 
-const STARTER_STAFF = ["Abdul Khalifa","Adam El Eche","Adam Jabakhanji","Adam Nab","Ahmad Alsafi","Alaa Sadek","Ali Hayek","Ali Osseili","Fares El Arja","Hadi Osseili","Hamza Khaled","Hamza Sari","Hassan Alsharia","Huss Mougarbel","Imran El Cheikh","Jad Salamah","Jamal Abulatif","Khaled El Breze","Khoder Mahmoud","Krishan Singh","Muhammad Bernard","Muhammad Dabousi","Sajad Alsafi","Sev Bassil","Shane O'Callaghan","Skaff Muhannad"];
+const STARTER_STAFF = ["Abdul Khalifa","Adam Eid","Adam El Eche","Adam Jabakhanji","Adam Nab","Ahmad Alsafi","Ahmad Mohamod","Alaa Sadek","Ali Hayek","Ali Osseili","Fadl Bernard","Fares El Arja","Hadi Osseili","Hamza Khaled","Hamza Sari","Hassan Alsharia","Huss Mougarbel","Imran El Cheikh","Jad Salamah","Jamal Abulatif","Khaled El Breze","Khoder Mahmoud","Krishan Singh","Muhammad Bernard","Muhammad Dabousi","Polat Yakar","Sajad Alsafi","Sev Bassil","Shane O'Callaghan","Skaff Muhannad"];
 $("wchips").addEventListener("click", async e => {
   const b = e.target.closest("button[data-act]"); if (!b) return;
   const id = b.dataset.id, act = b.dataset.act;
@@ -988,15 +1044,46 @@ $("wchips").addEventListener("click", async e => {
     } catch (err){ flash("workerMsg", "Couldn't add them all. Try again.", true); }
     renderManager(); renderGrid(); return;
   }
+  if (act === "rate") return editRate(id);
   if (act === "rm"){ S.confirmRemove = id; return renderManager(); }
   if (act === "rm-no"){ S.confirmRemove = null; return renderManager(); }
   if (act === "rm-yes"){
     const w = S.workers.get(id);
-    try { await S.db.collection("workers").doc(id).set({ name: w.name, active: false, updatedAt: Date.now() }); w.active = false; flash("workerMsg", w.name + " removed. Their past shifts are kept."); }
+    try { await S.db.collection("workers").doc(id).update({ active: false, updatedAt: Date.now() }); w.active = false; flash("workerMsg", w.name + " removed. Their past shifts are kept."); }
     catch (err){ flash("workerMsg", "Couldn't remove. Try again.", true); }
     S.confirmRemove = null; renderManager(); renderGrid();
   }
 });
+function editRate(id){
+  const w = S.workers.get(id); if (!w) return;
+  const types = asksShiftType(id) ? shiftTypes() : [];
+  const val = v => isNum(v) ? String(v) : "";
+  const field = (key, label, v) => '<div class="field"><label for="rt_' + key + '">' + esc(label) + '</label><input id="rt_' + key + '" data-k="' + esc(key) + '" type="number" inputmode="decimal" min="0" step="0.01" placeholder="$ per hour" value="' + esc(val(v)) + '"></div>';
+  showModal('<h2 style="font-size:30px">' + esc(w.name) + '</h2><p class="sub">Pay rate, dollars per paid hour.' + (types.length ? ' Each shift type can have its own rate.' : '') + '</p>' +
+    '<div class="rateform">' + types.map(t => field("a:" + t, t + " rate", w.areaRates && w.areaRates[t])).join("") +
+    field("base", types.length ? "Rate for shifts with no type" : "Hourly rate", w.rate) + '</div>' +
+    '<div class="msg" id="rateMsg" style="margin-bottom:12px"></div>' +
+    '<div class="stack"><button class="btn primary big" id="rateSave">Save rate</button><button class="btn big" id="mx">Cancel</button></div>');
+  $("mx").onclick = closeModal;
+  $("rateSave").onclick = async () => {
+    const upd = { updatedAt: Date.now() }; const areaRates = {}; let bad = false;
+    document.querySelectorAll(".rateform input").forEach(inp => {
+      const t = inp.value.trim(); const v = t === "" ? null : Math.round(Number(t) * 100) / 100;
+      if (t !== "" && !(v >= 0 && v < 1000)) bad = true;
+      const k = inp.dataset.k;
+      if (k === "base") upd.rate = v; else if (v != null) areaRates[k.slice(2)] = v;
+    });
+    if (bad) return flash("rateMsg", "Rates must be numbers, like 32.50.", true);
+    if (types.length) upd.areaRates = Object.keys(areaRates).length ? areaRates : null;
+    $("rateSave").disabled = true;
+    try {
+      await S.db.collection("workers").doc(id).update(upd);
+      Object.assign(w, upd); closeModal();
+      flash("workerMsg", "Saved " + w.name + "'s rate."); renderManager();
+    } catch (err){ $("rateSave").disabled = false; flash("rateMsg", "Couldn't save. Try again.", true); }
+  };
+  setTimeout(() => { const f = document.querySelector(".rateform input"); if (f) f.focus(); }, 50);
+}
 $("workerForm").addEventListener("submit", async e => {
   e.preventDefault();
   const name = $("newWorker").value.replace(/\s+/g, " ").trim();
@@ -1004,7 +1091,7 @@ $("workerForm").addEventListener("submit", async e => {
   for (const [id, w] of S.workers){
     if (w.name.toLowerCase() === name.toLowerCase()){
       if (w.active !== false) return flash("workerMsg", name + " is already on the list.", true);
-      try { await S.db.collection("workers").doc(id).set({ name: w.name, active: true, updatedAt: Date.now() }); w.active = true; $("newWorker").value = ""; flash("workerMsg", w.name + " is back on the list."); renderManager(); renderGrid(); }
+      try { await S.db.collection("workers").doc(id).update({ active: true, updatedAt: Date.now() }); w.active = true; $("newWorker").value = ""; flash("workerMsg", w.name + " is back on the list."); renderManager(); renderGrid(); }
       catch (err){ flash("workerMsg", "Couldn't add. Try again.", true); }
       return;
     }
@@ -1048,11 +1135,14 @@ $("dlBtn").onclick = async () => {
       on: wallDate(s.on),
       off: s.off != null ? wallDate(s.off) : null,
       area: s.area || "",
+      rate: rateFor(s.workerId, s.area),
     }));
     const wb = window.buildTimesheetWorkbook(window.ExcelJS, {
       title: "Warehouse Timesheet",
       weekLabel: keyLabel(ws, true) + " – " + keyLabel(we, true) + " " + ws.slice(0,4),
+      weekStart: new Date(keyToUTC(ws)),
       workers: activeWorkers().map(w => w.name),
+      rates: Object.fromEntries(activeWorkers().map(w => [w.name, rateParts(w.id).map(([t, v]) => (t ? t + " " : "") + "$" + v).join(" / ")])),
       shiftTypes: S.week.some(s => s.area) || activeWorkers().some(w => asksShiftType(w.id)) ? shiftTypes() : [],
       shifts,
     });
