@@ -126,6 +126,8 @@
   .tbl .r{text-align:right}
   .tbl tfoot td{font-weight:800;border-top:2px solid var(--ink);border-bottom:none}
   .tbl input[type=time],.tbl input[type=date]{height:40px;border:1.5px solid var(--line);border-radius:10px;padding:0 8px;background:var(--bg);font-size:15px}
+  .tbl select.areasel{height:34px;border:1.5px solid var(--line);border-radius:8px;padding:0 6px;background:var(--bg);font-size:13px;font-weight:600}
+  .tbl select.dirty{border-color:var(--warn);background:var(--warn-bg)}
   .tbl input.dirty{border-color:var(--warn);background:var(--warn-bg)}
   .tbl .wname{font-weight:700}
   .tag{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--on);background:var(--on-bg);padding:4px 10px;border-radius:999px}
@@ -255,6 +257,7 @@
         <div class="field"><label for="addDate">Date</label><input type="date" id="addDate"></div>
         <div class="field"><label for="addOn">Clock on</label><input type="time" id="addOn" required></div>
         <div class="field"><label for="addOff">Clock off</label><input type="time" id="addOff" required></div>
+        <div class="field hidden" id="addAreaF"><label for="addArea">Shift type</label><select id="addArea"></select></div>
         <button class="btn primary" type="submit">Add shift</button>
       </form>
       <div class="msg" id="addMsg"></div>
@@ -332,6 +335,13 @@ function hm(mins){
   return h + (h === 1 ? " hr " : " hrs ") + m + (m === 1 ? " min" : " mins");
 }
 const r2 = n => Math.round(n*100)/100;
+/* Shift types: only the workers listed in config.js get asked (matched by name, ignoring spaces/case) */
+const nameKey = n => String(n || "").toLowerCase().replace(/[^a-z]/g, "");
+function shiftTypes(){ const c = window.CLOCK_CONFIG || {}; return (c.shiftTypes && c.shiftTypes.length) ? c.shiftTypes : ["Warehouse", "Production"]; }
+function asksShiftType(workerId){
+  const c = window.CLOCK_CONFIG || {}; const w = S.workers.get(workerId);
+  return !!w && (c.shiftTypeWorkers || []).some(n => nameKey(n) === nameKey(w.name));
+}
 /* Same maths as the spreadsheet: hours rounded to 2dp, over 8 → 0.5 unpaid */
 function calc(on, off){
   if (off == null) return null;
@@ -391,7 +401,7 @@ function renderGrid(){
   if (!list.length){ g.innerHTML = '<div class="empty" style="grid-column:1/-1">No one called “' + esc(q) + '”. Check the spelling or ask a manager.</div>'; return; }
   g.innerHTML = list.map(w => {
     const s = openShiftFor(w.id);
-    const st = s ? "On since " + niceTime(s.on) + " · " + dur(Date.now() - s.on) : "Off";
+    const st = s ? "On since " + niceTime(s.on) + " · " + dur(Date.now() - s.on) + (s.area ? " · " + s.area : "") : "Off";
     return '<button class="card' + (s ? " on" : "") + '" data-id="' + esc(w.id) + '"><span class="nm">' + esc(w.name) + '</span><span class="st num">' + esc(st) + '</span></button>';
   }).join("");
 }
@@ -427,10 +437,20 @@ function askClock(workerId){
   if (s){
     showModal('<h2>' + esc(w.name) + '</h2><p class="sub num">On since ' + niceTime(s.on) + (dayKey(s.on) !== dayKey(Date.now()) ? " (" + keyLabel(dayKey(s.on), true) + ")" : "") + ' · ' + dur(Date.now() - s.on) + ' so far</p>' +
       '<div class="stack"><button class="btn stop big" id="mgo">' + CAM_SVG + ' Take photo &amp; clock off</button><button class="btn big" id="mx">Cancel</button></div>');
+  } else if (asksShiftType(workerId)){
+    S.clockArea = null;
+    showModal('<h2>' + esc(w.name) + '</h2><p class="sub">Which shift are you doing today? Then take a quick photo.</p>' +
+      '<div class="stack">' + shiftTypes().map((t, i) => '<button class="btn go big" data-area="' + esc(t) + '">' + esc(t) + '</button>').join("") +
+      '<button class="btn big" id="mx">Cancel</button></div>');
+    $("mx").onclick = closeModal;
+    $("modalRoot").querySelectorAll("[data-area]").forEach(b => b.onclick = () => { S.clockArea = b.dataset.area; openCamera(workerId, "on"); });
+    modalTimer = setTimeout(closeModal, 30000);
+    return;
   } else {
     showModal('<h2>' + esc(w.name) + '</h2><p class="sub">You\'re off. Take a quick photo to clock on.</p>' +
       '<div class="stack"><button class="btn go big" id="mgo">' + CAM_SVG + ' Take photo &amp; clock on</button><button class="btn big" id="mx">Cancel</button></div>');
   }
+  S.clockArea = null;
   $("mx").onclick = closeModal;
   $("mgo").onclick = () => openCamera(workerId, s ? "off" : "on");
   modalTimer = setTimeout(closeModal, 30000); // nobody tapped: close the sheet
@@ -548,10 +568,13 @@ async function clockOn(workerId, photo){
   const w = S.workers.get(workerId); const now = Date.now();
   const id = workerId + "_" + now;
   const doc = { workerId, worker: w.name, date: dayKey(now), on: now, off: null, open: true, source: "clock", hasPhoto: true, updatedAt: now };
+  const area = asksShiftType(workerId) ? S.clockArea : null;
+  if (area) doc.area = area;
+  S.clockArea = null;
   await S.db.collection("photos").doc(id).set({ data: photo, workerId, date: doc.date, at: now });
   await S.db.collection("shifts").doc(id).set(doc);
   S.open.set(id, Object.assign({ id }, doc)); renderGrid();
-  showModal('<img class="selfie" alt="" src="' + esc(photo) + '"><h2>You\'re on, ' + esc(w.name.split(" ")[0]) + '</h2><p class="sub num">Clocked on at ' + niceTime(now) + '. Have a good shift.</p><button class="btn big" id="mx">Done</button>', { autoClose: 5000 });
+  showModal('<img class="selfie" alt="" src="' + esc(photo) + '"><h2>You\'re on, ' + esc(w.name.split(" ")[0]) + '</h2><p class="sub num">Clocked on at ' + niceTime(now) + (area ? ' for <b>' + esc(area) + '</b>' : '') + '. Have a good shift.</p><button class="btn big" id="mx">Done</button>', { autoClose: 5000 });
   $("mx").onclick = closeModal;
 }
 async function clockOff(workerId, photo){
@@ -783,13 +806,16 @@ function renderManager(){
         // Unedited rows use the exact saved times; edited rows use what's typed
         const p = S.edits[s.id] ? previewTimes(dv, onv, offv) : { on: s.on, off: s.off };
         const c = p && p.off != null ? calc(p.on, p.off) : null;
-        const dirty = !!(S.edits[s.id] && (dv !== s.date || onv !== hhmm(s.on) || offv !== (s.off != null ? hhmm(s.off) : "")));
+        const av = e.area ?? (s.area || "");
+        const dirty = !!(S.edits[s.id] && (dv !== s.date || onv !== hhmm(s.on) || offv !== (s.off != null ? hhmm(s.off) : "") || av !== (s.area || "")));
+        const typeCell = (s.area || asksShiftType(s.workerId))
+          ? '<div style="margin-top:6px"><select data-f="area" class="areasel' + (av !== (s.area || "") ? ' dirty' : '') + '">' + ['<option value="">Shift type…</option>'].concat(shiftTypes().map(t => '<option' + (t === av ? ' selected' : '') + '>' + esc(t) + '</option>')).join("") + '</select></div>' : '';
         const nextDay = p && p.off != null && dayKey(p.off) !== dv;
         const actions = S.confirmDel === s.id
           ? '<span class="muted" style="font-size:14px;margin-right:6px">Delete this shift?</span><button class="btn small danger" data-act="del-yes" data-id="' + esc(s.id) + '">Delete</button> <button class="btn small" data-act="del-no">Keep</button>'
           : '<button class="btn small' + (dirty ? " primary" : "") + '" data-act="save" data-id="' + esc(s.id) + '"' + (dirty ? "" : " disabled") + '>Save</button> <button class="btn small" data-act="del" data-id="' + esc(s.id) + '">Delete</button>';
         return '<tr data-id="' + esc(s.id) + '">' +
-          '<td class="wname">' + esc(workerName(s)) + '</td>' +
+          '<td class="wname">' + esc(workerName(s)) + typeCell + '</td>' +
           '<td><input type="date" data-f="date" value="' + esc(dv) + '"' + (dv !== s.date ? ' class="dirty"' : '') + '></td>' +
           '<td>' + photoThumb(s, "on") + '<input type="time" data-f="on" value="' + esc(onv) + '"' + (onv !== hhmm(s.on) ? ' class="dirty"' : '') + '></td>' +
           '<td>' + photoThumb(s, "off") + '<input type="time" data-f="off" value="' + esc(offv) + '"' + (offv !== (s.off != null ? hhmm(s.off) : "") ? ' class="dirty"' : '') + '>' + (nextDay ? '<span class="nextday">+1 day</span>' : '') + (s.off == null && !offv ? ' <span class="tag">On shift</span>' : '') + '</td>' +
@@ -804,16 +830,16 @@ function renderManager(){
   const H = $("hoursTbl");
   const by = new Map();
   list.forEach(s => {
-    const k = s.workerId; if (!by.has(k)) by.set(k, { name: workerName(s), n: 0, h: 0, b: 0, p: 0, open: false });
+    const k = s.workerId; if (!by.has(k)) by.set(k, { name: workerName(s), n: 0, h: 0, b: 0, p: 0, open: false, areas: {} });
     const r = by.get(k); const c = calc(s.on, s.off);
-    if (c){ if (c.hrs > 0) r.n++; r.h += c.hrs; r.b += c.brk; r.p += c.paid; } else r.open = true;
+    if (c){ if (c.hrs > 0) r.n++; r.h += c.hrs; r.b += c.brk; r.p += c.paid; if (s.area) r.areas[s.area] = (r.areas[s.area] || 0) + c.paid; } else r.open = true;
   });
   const rows = [...by.values()].sort((a,b) => a.name.localeCompare(b.name));
   if (!rows.length) H.innerHTML = '<tr><td class="muted" style="padding:24px 20px">Nobody has worked ' + esc(scope) + ' yet.</td></tr>';
   else {
     let n=0,h=0,b=0,p=0; rows.forEach(r => { n+=r.n; h+=r.h; b+=r.b; p+=r.p; });
     H.innerHTML = '<thead><tr><th>Worker</th><th class="r">Shifts</th><th class="r">Shift hours</th><th class="r">Unpaid breaks</th><th class="r">Paid hours</th></tr></thead><tbody>' +
-      rows.map(r => '<tr><td class="wname">' + esc(r.name) + (r.open ? ' <span class="tag">On shift</span>' : '') + '</td><td class="r num">' + r.n + '</td><td class="r num">' + f2(r.h) + '</td><td class="r num">' + f2(r.b) + '</td><td class="r num"><b>' + f2(r.p) + '</b></td></tr>').join("") +
+      rows.map(r => '<tr><td class="wname">' + esc(r.name) + (r.open ? ' <span class="tag">On shift</span>' : '') + (Object.keys(r.areas).length ? '<div class="muted num" style="font-weight:500;font-size:13px;margin-top:2px">' + Object.entries(r.areas).map(([a, v]) => esc(a) + ' ' + f2(v) + ' paid hrs').join(' · ') + '</div>' : '') + '</td><td class="r num">' + r.n + '</td><td class="r num">' + f2(r.h) + '</td><td class="r num">' + f2(r.b) + '</td><td class="r num"><b>' + f2(r.p) + '</b></td></tr>').join("") +
       '</tbody><tfoot><tr><td>Total</td><td class="r num">' + n + '</td><td class="r num">' + f2(h) + '</td><td class="r num">' + f2(b) + '</td><td class="r num">' + f2(p) + '</td></tr></tfoot>';
   }
 
@@ -823,6 +849,7 @@ function renderManager(){
   sel.innerHTML = act.map(w => '<option value="' + esc(w.id) + '">' + esc(w.name) + '</option>').join("");
   if (prev && act.some(w => w.id === prev)) sel.value = prev;
   if (S.day !== "all" && !$("addDate").dataset.touched) $("addDate").value = S.day;
+  syncAddArea();
 
   $("wkCount").textContent = act.length + (act.length === 1 ? " worker" : " workers");
   $("wchips").innerHTML = act.map(w => S.confirmRemove === w.id
@@ -859,10 +886,10 @@ $("chips").addEventListener("click", e => {
   S.day = b.dataset.day; renderManager();
 });
 function onRowEdit(e){
-  const inp = e.target.closest("input"); if (!inp) return;
+  const inp = e.target.closest("input, select"); if (!inp) return;
   const id = inp.closest("tr").dataset.id;
   const s = S.week.find(x => x.id === id); if (!s) return;
-  const e0 = S.edits[id] || (S.edits[id] = { date: s.date, on: hhmm(s.on), off: s.off != null ? hhmm(s.off) : "" });
+  const e0 = S.edits[id] || (S.edits[id] = { date: s.date, on: hhmm(s.on), off: s.off != null ? hhmm(s.off) : "", area: s.area || "" });
   e0[inp.dataset.f] = inp.value;
   // update this row in place so focus stays put
   const tr = inp.closest("tr");
@@ -901,6 +928,7 @@ $("shiftTbl").addEventListener("click", async e => {
     if (p.off != null && (p.off - p.on) > 20*3600000) return flash("dlMsg", "That shift would be over 20 hours. Check the times.", true);
     b.disabled = true; b.textContent = "Saving…";
     const upd = { date: ed.date, on: p.on, off: p.off, open: p.off == null, updatedAt: Date.now(), source: "edited" };
+    if (ed.area !== undefined && ed.area !== (s.area || "")) upd.area = ed.area || null;
     try {
       await S.db.collection("shifts").doc(id).update(upd);
       Object.assign(s, upd); delete S.edits[id];
@@ -917,6 +945,12 @@ function flash(id, text, bad){
 }
 
 $("addDate").addEventListener("input", e => e.target.dataset.touched = "1");
+function syncAddArea(){
+  const show = asksShiftType($("addWorker").value);
+  $("addAreaF").classList.toggle("hidden", !show);
+  if (show && !$("addArea").options.length) $("addArea").innerHTML = shiftTypes().map(t => '<option>' + esc(t) + '</option>').join("");
+}
+$("addWorker").addEventListener("change", syncAddArea);
 $("addForm").addEventListener("submit", async e => {
   e.preventDefault();
   const wid = $("addWorker").value, date = $("addDate").value, on = $("addOn").value, off = $("addOff").value;
@@ -928,7 +962,9 @@ $("addForm").addEventListener("submit", async e => {
   const w = S.workers.get(wid);
   const id = wid + "_" + p.on;
   try {
-    await S.db.collection("shifts").doc(id).set({ workerId: wid, worker: w.name, date, on: p.on, off: p.off, open: false, source: "manual", updatedAt: Date.now() });
+    const doc = { workerId: wid, worker: w.name, date, on: p.on, off: p.off, open: false, source: "manual", updatedAt: Date.now() };
+    if (asksShiftType(wid)) doc.area = $("addArea").value;
+    await S.db.collection("shifts").doc(id).set(doc);
     const c = calc(p.on, p.off);
     flash("addMsg", "Added " + w.name + ", " + keyLabel(date, true) + ", " + niceTime(p.on) + "–" + niceTime(p.off) + " (" + f2(c.paid) + " paid hrs).");
     $("addOn").value = ""; $("addOff").value = "";
@@ -1011,11 +1047,13 @@ $("dlBtn").onclick = async () => {
       date: new Date(keyToUTC(s.date)),
       on: wallDate(s.on),
       off: s.off != null ? wallDate(s.off) : null,
+      area: s.area || "",
     }));
     const wb = window.buildTimesheetWorkbook(window.ExcelJS, {
       title: "Warehouse Timesheet",
       weekLabel: keyLabel(ws, true) + " – " + keyLabel(we, true) + " " + ws.slice(0,4),
       workers: activeWorkers().map(w => w.name),
+      shiftTypes: S.week.some(s => s.area) || activeWorkers().some(w => asksShiftType(w.id)) ? shiftTypes() : [],
       shifts,
     });
     const buf = await wb.xlsx.writeBuffer();
