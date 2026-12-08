@@ -1,0 +1,1619 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sydney Fireworks · Clock on + off</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f3f2ee">
+<script src="config.js"></script>
+<script src="allocation-reader.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f3f2ee; --card:#ffffff; --ink:#15171c; --ink-2:#4a4f59; --ink-3:#8a8f98;
+    --line:#e2e0da; --line-2:#d1cec6;
+    --on:#16804a; --on-bg:#e6f4eb; --on-line:#9fd3b2;
+    --warn:#b45309; --warn-bg:#fdf1e3;
+    --danger:#b42318; --danger-bg:#fdeceb;
+    --radius:16px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Inter Tight",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+  body{min-height:100vh}
+  button,input,select{font:inherit;color:inherit}
+  button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .num{font-variant-numeric:tabular-nums}
+  .wrap{max-width:1280px;margin:0 auto;padding:28px clamp(16px,4vw,48px) 40px}
+  .hidden{display:none!important}
+
+  /* ---------- clock screen ---------- */
+  .top{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap}
+  .time{font-size:clamp(64px,11vw,148px);font-weight:800;letter-spacing:-.045em;line-height:.9}
+  .time small{font-size:.42em;font-weight:700;letter-spacing:-.02em;margin-left:.12em;color:var(--ink-2)}
+  .date{font-size:clamp(18px,2vw,24px);color:var(--ink-2);font-weight:500;margin-top:10px}
+  .hint{font-size:clamp(18px,2vw,22px);font-weight:600;text-align:right;line-height:1.3;max-width:400px}
+  .hint span{display:block;color:var(--ink-3);font-weight:500;font-size:.8em}
+  .bar{display:flex;gap:14px;align-items:center;justify-content:space-between;margin:28px 0 20px;flex-wrap:wrap}
+  .bar h2{margin:0;font-size:22px;letter-spacing:-.01em}
+  .count{display:flex;align-items:center;gap:10px;background:var(--card);border:1.5px solid var(--line);height:52px;padding:0 18px;border-radius:14px;font-weight:600;white-space:nowrap}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--on);box-shadow:0 0 0 4px var(--on-bg)}
+  .dot.idle{background:var(--ink-3);box-shadow:0 0 0 4px #e9e8e4}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+  .card{position:relative;text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:var(--radius);padding:16px 18px 14px;min-height:128px;display:flex;flex-direction:column;justify-content:flex-start;gap:10px;transition:transform .08s ease,border-color .15s}
+  .card:active{transform:scale(.98)}
+  .card:hover{border-color:var(--line-2)}
+  .card .nm{font-size:21px;font-weight:700;letter-spacing:-.01em;line-height:1.15}
+  .card .jobs{display:grid;gap:4px;font-size:15px;color:var(--ink-2);line-height:1.3}
+  .card .jobs b{color:var(--ink);font-weight:700}
+  .card .st{font-size:14px;color:var(--ink-3);font-weight:500;margin-top:auto}
+  .card.on{background:var(--on-bg);border-color:var(--on-line)}
+  .card.on .st{color:var(--on);font-weight:600;display:flex;align-items:center;gap:8px}
+  .card.on .st::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--on);flex:none}
+  .card.done{background:transparent;border-style:dashed}
+  .card.done .nm,.card.done .jobs{color:var(--ink-3)}
+  .card.done .jobs b{color:var(--ink-3)}
+  .empty{padding:48px 24px;text-align:center;color:var(--ink-2);background:var(--card);border-radius:var(--radius);border:1.5px dashed var(--line-2)}
+  .foot{display:flex;justify-content:space-between;align-items:center;margin-top:36px;padding-top:18px;border-top:1px solid var(--line);color:var(--ink-3);font-size:14px;gap:12px;flex-wrap:wrap}
+  .foot .live{display:flex;align-items:center;gap:10px}
+  .linkbtn{background:none;border:none;padding:10px 4px;color:var(--ink-2);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+  .banner{margin:18px 0 0;padding:14px 18px;border-radius:12px;background:var(--warn-bg);color:var(--warn);font-weight:600}
+  .banner.bad{background:var(--danger-bg);color:var(--danger)}
+
+  /* ---------- overlay / modals ---------- */
+  .overlay{position:fixed;inset:0;background:rgba(21,23,28,.45);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:20px;z-index:50;animation:fade .15s ease}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  @keyframes pop{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+  .sheet{background:var(--card);border-radius:24px;width:min(560px,100%);padding:32px;max-height:94vh;overflow-y:auto;box-shadow:0 30px 80px rgba(0,0,0,.25);animation:pop .18s ease;position:relative}
+  .sheet h2{font-size:40px;letter-spacing:-.03em;margin:0 0 6px;line-height:1.05}
+  .sheet .sub{color:var(--ink-2);font-size:18px;margin:0 0 26px}
+  .btn{height:52px;border-radius:12px;border:1.5px solid var(--line-2);background:var(--card);padding:0 20px;font-weight:700;font-size:16px;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+  .btn:hover{border-color:var(--ink-2)}
+  .btn.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .btn.go{background:var(--on);border-color:var(--on);color:#fff}
+  .btn.stop{background:var(--ink);border-color:var(--ink);color:#fff}
+  .btn.danger{color:var(--danger);border-color:#f1c4c0}
+  .btn.small{height:38px;font-size:14px;padding:0 14px;border-radius:10px}
+  .btn:disabled{opacity:.4;cursor:default}
+  .big{width:100%;height:76px;font-size:24px;border-radius:16px}
+  .jobopt{width:100%;min-height:84px;border-radius:16px;border:1.5px solid var(--on);background:var(--on-bg);color:var(--ink);text-align:left;padding:14px 20px;display:grid;gap:4px}
+  .jobopt b{font-size:22px;letter-spacing:-.01em}
+  .jobopt span{font-size:16px;color:var(--ink-2);font-weight:600}
+  .jobopt:hover{background:#d8eedf}
+  .stack{display:grid;gap:10px}
+  .tick{width:64px;height:64px;border-radius:50%;background:var(--on-bg);color:var(--on);display:flex;align-items:center;justify-content:center;margin-bottom:18px}
+  .summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 22px}
+  .summary div{background:var(--bg);border-radius:14px;padding:14px 16px}
+  .summary label{display:block;font-size:13px;color:var(--ink-3);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+  .summary b{display:block;font-size:24px;margin-top:4px;letter-spacing:-.01em}
+  .summary .paid{grid-column:1/-1;background:var(--ink);color:#fff}
+  .summary .paid label{color:#b9bcc3}
+  .summary .paid b{font-size:30px}
+  .note{font-size:14px;color:var(--ink-2);margin:-8px 0 20px}
+  .timer{position:absolute;left:0;bottom:0;height:4px;background:var(--on);width:100%;transform-origin:left}
+  .pinbox{text-align:center}
+  .pins{display:flex;gap:14px;justify-content:center;margin:6px 0 10px}
+  .pins i{width:18px;height:18px;border-radius:50%;border:2px solid var(--ink);display:block}
+  .pins i.f{background:var(--ink)}
+  .pinmsg{height:22px;color:var(--danger);font-weight:600;font-size:15px;margin-bottom:12px}
+  .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .pad button{height:68px;border-radius:14px;border:none;background:var(--bg);font-size:26px;font-weight:700}
+  .pad button:active{background:var(--line)}
+  .shake{animation:shake .35s}
+  @keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+  .pick{width:100%;height:52px;border-radius:12px;border:1.5px solid var(--line-2);padding:0 16px;font-size:18px;margin-bottom:12px;outline:none}
+  .pick:focus{border-color:var(--ink)}
+  .picklist{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:46vh;overflow-y:auto;margin-bottom:14px}
+  .picklist button{height:56px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);font-weight:700;font-size:17px;text-align:left;padding:0 14px}
+  .picklist button:hover{border-color:var(--ink-2)}
+
+  /* ---------- manager ---------- */
+  .mhead{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+  .mhead h1{font-size:clamp(36px,5vw,56px);letter-spacing:-.04em;margin:0}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .week{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:22px 0 10px}
+  .week .lbl{font-size:22px;font-weight:700;letter-spacing:-.01em;padding:0 6px;min-width:250px;text-align:center}
+  .rosterinfo{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:12px 16px;margin-bottom:16px;font-weight:600}
+  .rosterinfo .muted{font-weight:500}
+  .rosterinfo.none{background:var(--warn-bg);border-color:#f3d2a8;color:var(--warn)}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
+  .chip{height:44px;border-radius:999px;border:1.5px solid var(--line-2);background:var(--card);padding:0 16px;font-weight:600;font-size:15px;display:inline-flex;align-items:center;gap:8px}
+  .chip .c{font-size:12px;background:var(--bg);border-radius:999px;padding:2px 8px;color:var(--ink-2)}
+  .chip.sel{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .chip.sel .c{background:#3a3d44;color:#fff}
+  .chip.today{box-shadow:inset 0 -3px 0 var(--on)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}
+  .stat{background:var(--card);border:1.5px solid var(--line);border-radius:var(--radius);padding:16px 18px}
+  .stat label{font-size:13px;color:var(--ink-3);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+  .stat b{display:block;font-size:30px;letter-spacing:-.02em;margin-top:4px}
+  .stat.warnc b{color:var(--warn)}
+  .stat.badc b{color:var(--danger)}
+  .wages{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:-10px 0 22px}
+  .stat.wage{background:var(--on-bg);border-color:var(--on-line)}
+  .stat.wage label{color:var(--on)}
+  .stat.wage.solid{background:var(--on);border-color:var(--on);color:#fff}
+  .stat.wage.solid label{color:#d6f0df}
+  .stat small{display:block;font-size:13px;font-weight:600;margin-top:4px;opacity:.8}
+  .wchip .ratebtn{width:auto;height:30px;border-radius:999px;padding:0 10px;font-size:13px;font-weight:700;background:var(--card);color:var(--on);margin-left:4px}
+  .wchip .ratebtn:hover{background:var(--on-bg);color:var(--on)}
+  .wchip .ratebtn.none{color:var(--warn)}
+  .wchip .ratebtn.none:hover{background:var(--warn-bg);color:var(--warn)}
+  .rateform{display:grid;gap:14px;margin-bottom:22px}
+  .rateform .field input{width:100%;font-size:20px;height:56px}
+  .panel{background:var(--card);border:1.5px solid var(--line);border-radius:var(--radius);margin-bottom:22px;overflow:hidden}
+  .panel h3{margin:0;padding:18px 20px;font-size:20px;letter-spacing:-.01em;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  .panel h3 span{font-size:14px;color:var(--ink-3);font-weight:500}
+  .panel .body{padding:18px 20px}
+  .tbl{width:100%;border-collapse:collapse}
+  .tbl th{text-align:left;font-size:13px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.05em;font-weight:600;padding:12px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+  .tbl td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+  .tbl td.wrapc{white-space:normal;min-width:200px;max-width:340px}
+  .tbl tr:last-child td{border-bottom:none}
+  .tbl tr.dayrow td{background:var(--bg);font-weight:700;font-size:14px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-2);padding:8px 14px}
+  .tbl .r{text-align:right}
+  .tbl tfoot td{font-weight:800;border-top:2px solid var(--ink);border-bottom:none}
+  .tbl input[type=time],.tbl input[type=date]{height:40px;border:1.5px solid var(--line);border-radius:10px;padding:0 8px;background:var(--bg);font-size:15px}
+  .tbl input.dirty{border-color:var(--warn);background:var(--warn-bg)}
+  .tbl .wname{font-weight:700}
+  .tbl .jobtxt{font-size:13px;color:var(--ink-3);font-weight:500;margin-top:2px;white-space:normal;max-width:260px}
+  .tag{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--on);background:var(--on-bg);padding:4px 10px;border-radius:999px;white-space:nowrap}
+  .tag.warn{color:var(--warn);background:var(--warn-bg)}
+  .tag.bad{color:var(--danger);background:var(--danger-bg)}
+  .tag.grey{color:var(--ink-2);background:var(--bg)}
+  .nextday{font-size:12px;color:var(--ink-3);margin-left:6px}
+  .scroll{overflow-x:auto}
+  .form{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+  .field{display:grid;gap:6px}
+  .field label{font-size:13px;font-weight:600;color:var(--ink-3)}
+  .field input,.field select{height:48px;border-radius:12px;border:1.5px solid var(--line-2);background:var(--card);padding:0 12px;font-size:16px;min-width:150px}
+  .msg{font-size:14px;font-weight:600;margin-top:10px;min-height:20px}
+  .msg.ok{color:var(--on)} .msg.err{color:var(--danger)}
+  .wchips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+  .wchip{display:inline-flex;align-items:center;gap:4px;background:var(--bg);border-radius:999px;padding:6px 6px 6px 14px;font-weight:600}
+  .wchip button{border:none;background:none;width:30px;height:30px;border-radius:50%;color:var(--ink-3);font-size:18px;line-height:1}
+  .wchip button:hover{background:var(--line);color:var(--danger)}
+  .wchip.confirm{background:var(--danger-bg);color:var(--danger);padding:6px}
+  .wchip.confirm span{padding:0 6px}
+  .muted{color:var(--ink-3)}
+  .alert{display:flex;gap:12px;align-items:center;background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:12px 16px;font-weight:600;margin-bottom:16px;flex-wrap:wrap}
+  .cam{position:relative;aspect-ratio:4/3;border-radius:20px;overflow:hidden;background:#111;margin:0 0 18px}
+  .cam video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
+  .cam .camwait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#c9ccd2;font-weight:600;text-align:center;padding:20px}
+  .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+  .flash.go{animation:fl .35s ease}
+  @keyframes fl{0%{opacity:.9}100%{opacity:0}}
+  .login{max-width:420px;margin:12vh auto 0;background:var(--card);border:1.5px solid var(--line);border-radius:24px;padding:32px}
+  .login h1{font-size:34px;letter-spacing:-.03em;margin:0 0 6px}
+  .login .field{margin-bottom:14px}
+  .login .field input{width:100%}
+  .camin{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0}
+  .notes{display:grid;gap:10px;margin:0 0 20px;max-height:46vh;overflow-y:auto}
+  .notes div{background:var(--bg);border-radius:14px;padding:14px 16px;font-size:18px;line-height:1.45}
+  .notes b{display:block;font-size:15px;color:var(--ink-2);margin-bottom:4px}
+  .gq{margin:0 0 16px}
+  .gq h3{margin:0 0 8px;font-size:20px;letter-spacing:-.01em}
+  .yn{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .yn button{height:60px;border-radius:14px;border:2px solid var(--line-2);background:var(--card);font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px}
+  .yn button.selno{background:var(--on);border-color:var(--on);color:#fff}
+  .yn button.selyes{background:var(--danger);border-color:var(--danger);color:#fff}
+  .gfix{margin-top:10px;background:var(--danger-bg);border-radius:12px;padding:12px 14px;color:var(--danger);font-weight:700;font-size:17px}
+  .gfix input{display:block;width:100%;height:48px;margin-top:8px;border:1.5px solid #f1c4c0;border-radius:10px;padding:0 12px;font-size:17px;color:var(--ink);font-weight:500;background:#fff}
+  .selfie{width:120px;height:120px;border-radius:50%;object-fit:cover;display:block;margin-bottom:18px;border:4px solid var(--on-bg)}
+  .camicon{width:64px;height:64px;border-radius:50%;background:var(--bg);display:flex;align-items:center;justify-content:center;margin-bottom:18px}
+  .thumb{width:40px;height:40px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:10px;border:none;padding:0;background:var(--bg);cursor:zoom-in}
+  .nothumb{display:inline-block;width:40px;height:40px;border-radius:50%;background:var(--bg);vertical-align:middle;margin-right:10px}
+  .bigphoto{width:100%;max-height:60vh;object-fit:contain;border-radius:16px;background:var(--bg);margin-bottom:16px}
+  .weeks{display:grid;gap:8px;margin:0 0 20px}
+  .weeks label{display:flex;gap:12px;align-items:flex-start;background:var(--bg);border-radius:12px;padding:12px 14px;cursor:pointer}
+  .weeks input{width:22px;height:22px;margin-top:2px;flex:none;accent-color:var(--ink)}
+  .weeks b{display:block;font-size:17px}
+  .weeks span{font-size:14px;color:var(--ink-2)}
+  .demo{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:999px;padding:10px 18px;font-size:14px;font-weight:600;z-index:40;box-shadow:0 8px 24px rgba(0,0,0,.2);max-width:calc(100% - 28px);text-align:center}
+  @media (max-width:820px){
+    .stats{grid-template-columns:1fr 1fr}
+    .hint{text-align:left}
+    .grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+    .week .lbl{min-width:0}
+    .picklist{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= SIGN IN ================= -->
+<main id="loginView" class="wrap hidden">
+  <form class="login" id="loginForm">
+    <h1>Sign in</h1>
+    <p class="sub" style="color:var(--ink-2);margin:0 0 22px">Use the time clock login on the clock device, or your own manager login on a laptop. You only need to do this once per device.</p>
+    <div class="field"><label for="loginEmail">Email</label><input id="loginEmail" type="email" autocomplete="username" required></div>
+    <div class="field"><label for="loginPass">Password</label><input id="loginPass" type="password" autocomplete="current-password" required></div>
+    <button class="btn primary" type="submit" style="width:100%" id="loginBtn">Sign in</button>
+    <div class="msg err" id="loginMsg"></div>
+  </form>
+</main>
+
+<!-- ================= CLOCK SCREEN ================= -->
+<main id="clockView" class="wrap hidden">
+  <div class="top">
+    <div>
+      <div class="time num" id="time">--:--</div>
+      <div class="date" id="date"></div>
+    </div>
+    <div class="hint">Tap your name to clock on or off.<span>Your venue and SOS time are on your card.</span></div>
+  </div>
+  <div id="connBanner" class="banner hidden"></div>
+  <div class="bar">
+    <h2 id="todayTitle">Working today</h2>
+    <div class="count num"><span class="dot idle" id="countDot"></span><span id="countTxt">0 on shift</span></div>
+  </div>
+  <div id="grid" class="grid" aria-live="polite"></div>
+  <div class="foot">
+    <div class="live"><span class="dot idle" id="liveDot"></span><span id="liveTxt">Connecting…</span></div>
+    <div class="row">
+      <button class="linkbtn" id="notListedBtn">Not on the list?</button>
+      <button class="linkbtn" id="mgrBtn">Manager</button>
+    </div>
+  </div>
+</main>
+
+<!-- ================= MANAGER ================= -->
+<main id="mgrView" class="wrap hidden">
+  <div class="mhead">
+    <h1>Timesheet</h1>
+    <div class="row">
+      <button class="btn" id="lockBtn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <span id="lockLbl">Lock &amp; back to clock</span>
+      </button>
+      <button class="btn" id="signOutBtn">Sign out of this device</button>
+    </div>
+  </div>
+
+  <div class="week">
+    <button class="btn" id="prevWk" aria-label="Previous week">‹ Prev</button>
+    <div class="lbl" id="wkLbl"></div>
+    <button class="btn" id="nextWk" aria-label="Next week">Next ›</button>
+    <button class="btn" id="thisWk">This week</button>
+    <div style="flex:1"></div>
+    <button class="btn primary" id="uploadBtn">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9m0 0-5 5m5-5 5 5M4 3h16"/></svg>
+      Upload staff allocation
+    </button>
+    <button class="btn" id="dlBtn">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
+      Download week (Excel)
+    </button>
+  </div>
+  <div class="msg" id="dlMsg" style="margin:-4px 0 10px;text-align:right"></div>
+  <div id="rosterInfo"></div>
+  <div class="chips" id="chips"></div>
+  <div class="stats" id="stats"></div>
+  <div class="wages" id="wages"></div>
+
+  <div id="openAlert"></div>
+
+  <section class="panel">
+    <h3><span style="color:var(--ink);font-size:20px;font-weight:700" id="checkTitle">Roster check</span><span>Every job on the staff allocation, and whether that person clocked on by their SOS time.</span></h3>
+    <div class="scroll"><table class="tbl" id="checkTbl"></table></div>
+  </section>
+
+  <section class="panel">
+    <h3 style="border-bottom:none"><span style="color:var(--ink);font-size:20px;font-weight:700" id="shiftsTitle">Fix a clock-on or clock-off time</span><button class="btn small" id="editToggle" aria-expanded="false">Edit times ▾</button></h3>
+    <div id="editBody" class="hidden" style="border-top:1px solid var(--line)">
+      <p class="muted" style="margin:0;padding:12px 20px 0;font-size:14px">Change a time, then press Save. A clock-off earlier than the clock-on counts as the next day.</p>
+      <div class="scroll"><table class="tbl" id="shiftTbl"></table></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3><span style="color:var(--ink);font-size:20px;font-weight:700" id="payTitle">Pay</span><span>Each finished shift is one job. Pay = jobs × the worker's rate per job.</span></h3>
+    <div class="scroll"><table class="tbl" id="payTbl"></table></div>
+  </section>
+
+  <section class="panel">
+    <h3><span style="color:var(--ink);font-size:20px;font-weight:700">Add a shift by hand</span><span>For anyone who forgot to clock on.</span></h3>
+    <div class="body">
+      <form class="form" id="addForm">
+        <div class="field"><label for="addWorker">Worker</label><select id="addWorker"></select></div>
+        <div class="field"><label for="addDate">Date</label><input type="date" id="addDate"></div>
+        <div class="field"><label for="addJob">Job</label><select id="addJob" style="min-width:240px"></select></div>
+        <div class="field"><label for="addOn">Clock on</label><input type="time" id="addOn" required></div>
+        <div class="field"><label for="addOff">Clock off</label><input type="time" id="addOff" required></div>
+        <button class="btn primary" type="submit">Add shift</button>
+      </form>
+      <div class="msg" id="addMsg"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3><span style="color:var(--ink);font-size:20px;font-weight:700">Workers</span><span id="wkCount"></span></h3>
+    <div class="body">
+      <p class="muted" style="margin:0 0 14px;font-size:14px">New names on the staff allocation are added here automatically. Tap a rate to change it (dollars per job).</p>
+      <div class="wchips" id="wchips"></div>
+      <form class="form" id="workerForm">
+        <div class="field"><label for="newWorker">New worker's name</label><input id="newWorker" maxlength="40" autocomplete="off" style="min-width:260px"></div>
+        <button class="btn primary" type="submit">Add worker</button>
+      </form>
+      <div class="msg" id="workerMsg"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3><span style="color:var(--ink);font-size:20px;font-weight:700">Manager PIN</span></h3>
+    <div class="body">
+      <button class="btn" id="changePin">Change PIN</button>
+      <span class="muted" style="margin-left:10px;font-size:14px">The manager screen locks itself after 5 minutes without a tap.</span>
+    </div>
+  </section>
+</main>
+
+<div id="modalRoot"></div>
+<input type="file" id="cam" class="camin" accept="image/*" capture="user" tabindex="-1" aria-hidden="true">
+<input type="file" id="xlsIn" class="camin" accept=".xlsx,.xlsm,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" tabindex="-1" aria-hidden="true">
+
+<script>
+"use strict";
+/* ================= time helpers (always Sydney time) ================= */
+const TZ = "Australia/Sydney";
+/* now(): the test version shifts the clock with window.__NOW_OFFSET; the live site never sets it */
+function now(){ return Date.now() + (window.__NOW_OFFSET || 0); }
+const partFmt = new Intl.DateTimeFormat("en-AU", { timeZone: TZ, year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", second:"2-digit", hourCycle:"h23" });
+function parts(ms){
+  const o = {};
+  for (const p of partFmt.formatToParts(new Date(ms))) o[p.type] = p.value;
+  return { y:+o.year, m:+o.month, d:+o.day, h:(+o.hour)%24, mi:+o.minute, s:+o.second };
+}
+function wallToMs(y,m,d,h,mi){
+  const target = Date.UTC(y,m-1,d,h,mi);
+  let guess = target;
+  for (let i=0;i<3;i++){
+    const p = parts(guess);
+    const diff = Date.UTC(p.y,p.m-1,p.d,p.h,p.mi,p.s) - guess;
+    guess = target - diff;
+  }
+  return guess;
+}
+const pad2 = n => String(n).padStart(2,"0");
+function dayKey(ms){ const p = parts(ms); return p.y+"-"+pad2(p.m)+"-"+pad2(p.d); }
+function keyToUTC(k){ const [y,m,d] = k.split("-").map(Number); return Date.UTC(y,m-1,d); }
+function addDays(k,n){ const t = new Date(keyToUTC(k) + n*86400000); return t.getUTCFullYear()+"-"+pad2(t.getUTCMonth()+1)+"-"+pad2(t.getUTCDate()); }
+function mondayOf(k){ const dow = new Date(keyToUTC(k)).getUTCDay(); return addDays(k, -((dow+6)%7)); }
+const DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function keyLabel(k, long){
+  const t = new Date(keyToUTC(k));
+  return (long ? DOW[t.getUTCDay()] + " " : "") + t.getUTCDate() + " " + MON[t.getUTCMonth()];
+}
+function hhmm(ms){ const p = parts(ms); return pad2(p.h)+":"+pad2(p.mi); }
+function niceTime(ms){
+  const p = parts(ms); const h = p.h%12 || 12;
+  return h + ":" + pad2(p.mi) + (p.h<12 ? "am" : "pm");
+}
+function dur(ms){
+  const mins = Math.max(0, Math.round(ms/60000));
+  return Math.floor(mins/60) + "h " + pad2(mins%60) + "m";
+}
+function hm(mins){
+  mins = Math.max(0, Math.round(mins));
+  const h = Math.floor(mins/60), m = mins%60;
+  return h + (h === 1 ? " hr " : " hrs ") + m + (m === 1 ? " min" : " mins");
+}
+function minsLabel(m){ return m >= 60 ? Math.floor(m/60) + "h " + pad2(m%60) + "m" : m + " min"; }
+const r2 = n => Math.round(n*100)/100;
+const f2 = n => n.toFixed(2);
+function hoursOf(on, off){ return off == null ? null : r2((off - on)/3600000); }
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function slug(s){ return (String(s).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || "w") ; }
+function $(id){ return document.getElementById(id); }
+const CFG = window.CLOCK_CONFIG || {};
+/* All of this clock's data lives in its own collections (fw_shifts, fw_roster, ...) so it never mixes with the warehouse clock */
+const PFX = CFG.collectionPrefix || "fw_";
+const col = n => PFX + n;
+/* A night job's clock-off after midnight still belongs to the day before: the roster day rolls over at 4am */
+const DAY_ROLL_HOURS = 4;
+function rosterDay(ms){ return dayKey((ms == null ? now() : ms) - DAY_ROLL_HOURS*3600000); }
+
+/* ================= pay (per job) ================= */
+function money(n){ return "$" + (Math.round(n * 100) / 100).toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+const isNum = v => typeof v === "number" && isFinite(v);
+function rateFor(workerId){ const w = S.workers.get(workerId); return w && isNum(w.rate) ? w.rate : null; }
+/* null = still on shift, NaN = no rate set */
+function shiftPay(s){ if (s.off == null) return null; const r = rateFor(s.workerId); return r == null ? NaN : r; }
+function sumPay(list){
+  let t = 0, miss = 0;
+  list.forEach(s => { const p = shiftPay(s); if (p == null) return; if (isNaN(p)) miss++; else t += p; });
+  return { t: r2(t), miss };
+}
+
+/* ================= state ================= */
+const S = {
+  db: null, canWrite: true,
+  workers: new Map(),      // id -> {name, active, rate}
+  open: new Map(),         // shiftId -> shift (open shifts, any day)
+  recent: [],              // shifts from yesterday + today (clock screen)
+  roster: new Map(),       // weekStart -> roster doc {jobs:[...]} (clock screen: this week + last week)
+  week: [], weekRoster: null, weekRosterLoaded: false,
+  settings: null, settingsLoaded: false,
+  connected: false,
+  mgr: false, weekStart: mondayOf(rosterDay()), day: "all",
+  edits: {}, photos: new Map(),
+  confirmDel: null, confirmRemove: null,
+};
+
+/* ================= roster helpers ================= */
+function workerIdFor(name){
+  const k = slug(name);
+  if (S.workers.has(k)) return k;
+  for (const [id, w] of S.workers) if (slug(w.name) === k) return id;
+  return k;
+}
+function nameOf(id, fallback){ const w = S.workers.get(id); return w ? w.name : (fallback || id); }
+/* One person's jobs at the same venue on one day = one job, one clock-on (e.g. Curzon S.V + Curzon G.B).
+   The earliest SOS time of those rooms is the one they have to be there by. */
+function groupsFor(jobs){
+  const m = new Map();
+  jobs.forEach(j => {
+    if (!j.staff) return;
+    const wid = workerIdFor(j.staff);
+    const key = j.date + "|" + wid + "|" + slug(window.AllocationReader.venueKey(j.venue));
+    if (!m.has(key)) m.set(key, { key, wid, name: j.staff, date: j.date, sos: j.sos, sosMin: j.sosMin, jobs: [] });
+    const g = m.get(key);
+    g.jobs.push(j);
+    if (j.sosMin != null && (g.sosMin == null || j.sosMin < g.sosMin)){ g.sosMin = j.sosMin; g.sos = j.sos; }
+  });
+  m.forEach(g => g.jobs.sort((a,b) => (a.sosMin ?? 2000) - (b.sosMin ?? 2000)));
+  return [...m.values()].sort((a,b) => sortSos(a) - sortSos(b) || a.name.localeCompare(b.name));
+}
+function sortSos(g){ return g.sosMin != null ? g.sosMin : 2000; }
+function venuesOf(g){ return [...new Set(g.jobs.map(j => j.venue))].join(" + "); }
+function sosText(g){ return g.sosMin != null ? "SOS " + g.sos : "SOS " + (g.sos || "TBC"); }
+function jobsOnDay(day){
+  const doc = S.roster.get(mondayOf(day));
+  return doc && doc.jobs ? doc.jobs.filter(j => j.date === day) : [];
+}
+function sosMs(date, sosMin){ if (sosMin == null) return null; const [y,m,d] = date.split("-").map(Number); return wallToMs(y,m,d,Math.floor(sosMin/60),sosMin%60); }
+/* minutes after SOS the shift started (negative = early); null when there is no SOS time */
+function lateBy(s, on){
+  const t = sosMs(s.date, s.sosMin); if (t == null) return null;
+  return Math.round(((on != null ? on : s.on) - t)/60000);
+}
+function lateTag(mins){
+  if (mins == null) return '<span class="tag grey">No SOS time</span>';
+  if (mins <= 0) return '<span class="tag">On time</span>';
+  return '<span class="tag ' + (mins > 15 ? "bad" : "warn") + '">Late ' + minsLabel(mins) + '</span>';
+}
+
+/* ================= clock ================= */
+function tick(){
+  const t0 = now(); const p = parts(t0);
+  const h = p.h%12 || 12;
+  $("time").innerHTML = h + ":" + pad2(p.mi) + "<small>" + (p.h<12?"am":"pm") + "</small>";
+  const k = dayKey(t0); const t = new Date(keyToUTC(k));
+  $("date").textContent = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][t.getUTCDay()] + " " + t.getUTCDate() + " " + ["January","February","March","April","May","June","July","August","September","October","November","December"][t.getUTCMonth()] + " " + t.getUTCFullYear();
+  if (S.db && S.subDay !== rosterDay()) subscribeToday();
+}
+setInterval(tick, 1000); tick();
+setInterval(() => { if (!S.mgr) renderGrid(); }, 30000);
+
+function openShiftFor(workerId){
+  for (const s of S.open.values()) if (s.workerId === workerId) return s;
+  return null;
+}
+function activeWorkers(){
+  return [...S.workers.entries()].filter(([,w]) => w.active !== false)
+    .map(([id,w]) => ({ id, name: w.name })).sort((a,b) => a.name.localeCompare(b.name));
+}
+/* the shift (open or finished) that covers a roster group, if any */
+function shiftForGroup(g, list){
+  return list.find(s => s.workerId === g.wid && (s.jobKeys || []).includes(g.key)) || null;
+}
+/* today's people: everyone rostered today, plus anyone still clocked on */
+function todayPeople(){
+  const day = rosterDay();
+  const groups = groupsFor(jobsOnDay(day));
+  const people = new Map();
+  groups.forEach(g => {
+    if (!people.has(g.wid)) people.set(g.wid, { id: g.wid, name: nameOf(g.wid, g.name), groups: [], first: sortSos(g) });
+    people.get(g.wid).groups.push(g);
+  });
+  for (const s of S.open.values()) if (!people.has(s.workerId)) people.set(s.workerId, { id: s.workerId, name: nameOf(s.workerId, s.worker), groups: [], first: -1 });
+  const done = p => !openShiftFor(p.id) && p.groups.length && !pendingGroups(p).length ? 1 : 0;
+  return [...people.values()].sort((a,b) => done(a) - done(b) || a.first - b.first || a.name.localeCompare(b.name));
+}
+function pendingGroups(p){ return p.groups.filter(g => !shiftForGroup(g, S.recent)); }
+
+function renderGrid(){
+  const g = $("grid");
+  const day = rosterDay();
+  $("todayTitle").textContent = "Working " + (day === dayKey(now()) ? "today" : "tonight") + " · " + keyLabel(day, true);
+  const people = todayPeople();
+  const onCount = people.filter(p => openShiftFor(p.id)).length;
+  $("countTxt").textContent = onCount + " on shift now";
+  $("countDot").className = "dot" + (onCount ? "" : " idle");
+  if (!S.connected && !S.rosterLoaded){ g.innerHTML = '<div class="empty" style="grid-column:1/-1">Loading today\'s staff…</div>'; return; }
+  if (!S.roster.get(mondayOf(day)) && !people.length){ g.innerHTML = '<div class="empty" style="grid-column:1/-1">The staff allocation for this week hasn\'t been uploaded yet.<br>A manager can upload it from the Manager screen. Not on the list? Tap “Not on the list?” below.</div>'; return; }
+  if (!people.length){ g.innerHTML = '<div class="empty" style="grid-column:1/-1">Nobody is on the staff allocation for ' + esc(keyLabel(day, true)) + '.<br>Working anyway? Tap “Not on the list?” below.</div>'; return; }
+  g.innerHTML = people.map(p => {
+    const s = openShiftFor(p.id);
+    const pend = pendingGroups(p);
+    const done = !s && p.groups.length && !pend.length;
+    const showGroups = s ? [] : (pend.length ? pend : p.groups);
+    let jobs = showGroups.map(gr => '<div><b>' + esc(venuesOf(gr)) + '</b><br>' + esc(sosText(gr)) + '</div>').join("");
+    if (s) jobs = '<div><b>' + esc(s.venue || "Not on roster") + '</b>' + (s.sos ? '<br>SOS ' + esc(s.sos) : '') + '</div>';
+    const st = s ? "On shift · tap to clock off"
+      : done ? "Done for today" : "Tap to clock on";
+    return '<button class="card' + (s ? " on" : done ? " done" : "") + '" data-id="' + esc(p.id) + '" data-name="' + esc(p.name) + '"><span class="nm">' + esc(p.name) + '</span><span class="jobs">' + jobs + '</span><span class="st num">' + esc(st) + '</span></button>';
+  }).join("");
+}
+$("grid").addEventListener("click", e => {
+  const b = e.target.closest(".card"); if (!b) return;
+  askClock(b.dataset.id, b.dataset.name);
+});
+
+/* ================= modals ================= */
+let modalTimer = null;
+function closeModal(){
+  clearTimeout(modalTimer); modalTimer = null;
+  if (typeof stopCamera === "function") stopCamera();
+  $("modalRoot").innerHTML = "";
+  document.removeEventListener("keydown", pinKeys);
+}
+function showModal(html, opts = {}){
+  clearTimeout(modalTimer);
+  if (typeof stopCamera === "function" && !/id="vid"/.test(html)) stopCamera();
+  $("modalRoot").innerHTML = '<div class="overlay" id="ov"><div class="sheet" role="dialog" aria-modal="true">' + html + (opts.autoClose ? '<div class="timer" id="tmr"></div>' : '') + '</div></div>';
+  $("ov").addEventListener("click", e => { if (e.target.id === "ov" && !opts.sticky) closeModal(); });
+  if (opts.autoClose){
+    const t = $("tmr");
+    t.animate([{transform:"scaleX(1)"},{transform:"scaleX(0)"}], { duration: opts.autoClose, easing: "linear", fill: "forwards" });
+    modalTimer = setTimeout(closeModal, opts.autoClose);
+  }
+}
+function okModal(title, text){ showModal('<h2>' + esc(title) + '</h2><p class="sub">' + text + '</p><button class="btn big" id="mx">OK</button>'); $("mx").onclick = closeModal; }
+
+/* the job being clocked on for: { jobKeys, venue, sos, sosMin } */
+S.clockJob = null;
+/* the Job column of the staff allocation = the notes for that job */
+function notesHtml(list){
+  const l = list.filter(n => n.job);
+  if (!l.length) return "";
+  return '<div class="notes">' + l.map(n => '<div><b>' + esc(n.venue) + (n.sos ? ' · SOS ' + esc(n.sos) : '') + '</b>' + esc(n.job) + '</div>').join("") + '</div>';
+}
+function notesForShift(s){
+  const jobs = jobsOnDay(s.date);
+  const keys = new Set(s.jobKeys || []);
+  const mine = keys.size ? groupsFor(jobs).filter(g => keys.has(g.key)).flatMap(g => g.jobs)
+    : jobs.filter(j => j.venue === s.venue);
+  return mine.map(j => ({ venue: j.venue, sos: j.sos, job: j.job }));
+}
+function jobFromGroups(gs){
+  const g0 = gs.slice().sort((a,b) => sortSos(a) - sortSos(b))[0];
+  return { jobKeys: gs.map(g => g.key), venue: gs.map(venuesOf).join(" + "), sos: g0.sos || "TBC", sosMin: g0.sosMin, date: g0.date,
+    notes: gs.flatMap(g => g.jobs).map(j => ({ venue: j.venue, sos: j.sos, job: j.job })) };
+}
+/* Clock-off: two Yes/No questions. Missing -> tell Fred. Broken -> repair desk. Both answered -> Clock off. */
+function openGearCheck(workerId, name, s){
+  const st = { missing: null, broken: null };
+  const q = (id, title) => '<div class="gq"><h3>' + title + '</h3><div class="yn" id="' + id + '">' +
+    '<button data-v="no">✓ No</button><button data-v="yes">✗ Yes</button></div><div id="' + id + 'Fix"></div></div>';
+  showModal('<h2>' + esc(name) + '</h2><p class="sub">Before you clock off:</p>' +
+    q("gMissing", "Is any gear missing?") + q("gBroken", "Is any gear broken?") +
+    '<div class="stack" style="margin-top:22px"><button class="btn stop big" id="mgo" disabled>Answer both to clock off</button><button class="btn big" id="mx">Cancel</button></div>');
+  const fixes = {
+    gMissing: ['missing', 'Tell Fred what is missing.', 'What is missing?'],
+    gBroken: ['broken', 'Put it on the repair desk with a note.', 'What is broken?'],
+  };
+  const draw = () => {
+    for (const id of ["gMissing", "gBroken"]){
+      const [k, msg, ph] = fixes[id];
+      $(id).querySelectorAll("button").forEach(b => b.className = st[k] === (b.dataset.v === "yes") ? (b.dataset.v === "yes" ? "selyes" : "selno") : "");
+      const fx = $(id + "Fix");
+      if (st[k] === true && !fx.innerHTML) fx.innerHTML = '<div class="gfix">' + msg + '<input id="' + id + 'Note" maxlength="120" placeholder="' + ph + ' (you can skip this)" autocomplete="off"></div>';
+      if (st[k] !== true) fx.innerHTML = "";
+    }
+    const ok = st.missing !== null && st.broken !== null;
+    $("mgo").disabled = !ok; $("mgo").textContent = ok ? "Clock off" : "Answer both to clock off";
+  };
+  ["gMissing", "gBroken"].forEach(id => $(id).addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    st[fixes[id][0]] = b.dataset.v === "yes"; draw();
+  }));
+  $("mx").onclick = closeModal;
+  $("mgo").onclick = async () => {
+    if (st.missing === null || st.broken === null) return;
+    const note = id => { const el = $(id + "Note"); return el ? el.value.replace(/\s+/g, " ").trim() : ""; };
+    const gear = { gearMissing: st.missing, gearBroken: st.broken, gearMissingNote: st.missing ? note("gMissing") : "", gearBrokenNote: st.broken ? note("gBroken") : "" };
+    $("mgo").disabled = true; $("mgo").textContent = "Clocking off…";
+    await finishClock(workerId, name, "off", gear);
+  };
+  modalTimer = setTimeout(closeModal, 180000);
+}
+function askClock(workerId, name){
+  name = nameOf(workerId, name);
+  if (!S.db){ okModal("Can't clock right now", "The time clock isn't connected. Check the internet, then try again."); return; }
+  const s = openShiftFor(workerId);
+  if (s){
+    openGearCheck(workerId, name, s);
+    return;
+  }
+  const p = todayPeople().find(x => x.id === workerId);
+  const pend = p ? pendingGroups(p) : [];
+  if (!pend.length){ return pickVenue(workerId, name, p && p.groups.length ? "You've already clocked off from today's job. Starting another one?" : null); }
+  if (pend.length === 1){
+    const g = pend[0];
+    showModal('<h2>' + esc(name) + '</h2><p class="sub"><b>' + esc(venuesOf(g)) + '</b><br>' + esc(sosText(g)) + '</p>' +
+      '<div class="stack"><button class="btn go big" id="mgo">' + CAM_SVG + ' Take photo &amp; clock on</button><button class="btn big" id="mx">Cancel</button></div>');
+    $("mx").onclick = closeModal;
+    $("mgo").onclick = () => { S.clockJob = jobFromGroups([g]); openCamera(workerId, name, "on"); };
+    modalTimer = setTimeout(closeModal, 30000);
+    return;
+  }
+  // jobs at more than one venue today: pick which one they're starting
+  showModal('<h2>' + esc(name) + '</h2><p class="sub">You\'re at ' + pend.length + ' venues today. Which one are you starting now?</p>' +
+    '<div class="stack">' + pend.map((g, i) => '<button class="jobopt" data-i="' + i + '"><b>' + esc(venuesOf(g)) + '</b><span>' + esc(sosText(g)) + '</span></button>').join("") +
+    '<button class="btn big" id="mx">Cancel</button></div>');
+  $("mx").onclick = closeModal;
+  $("modalRoot").querySelectorAll(".jobopt").forEach(b => b.onclick = () => {
+    S.clockJob = jobFromGroups([pend[+b.dataset.i]]);
+    openCamera(workerId, name, "on");
+  });
+  modalTimer = setTimeout(closeModal, 30000);
+}
+/* Someone not on today's allocation: pick a venue from today's list (or "somewhere else") */
+function pickVenue(workerId, name, msg){
+  const venues = [...new Set(jobsOnDay(rosterDay()).map(j => j.venue))].sort();
+  showModal('<h2>' + esc(name) + '</h2><p class="sub">' + esc(msg || "You're not on today's staff allocation. Where are you working?") + '</p>' +
+    '<div class="picklist" style="grid-template-columns:1fr">' + venues.map((v, i) => '<button data-v="' + i + '">' + esc(v) + '</button>').join("") +
+    '<button data-v="other">Somewhere else</button></div><button class="btn big" id="mx">Cancel</button>');
+  $("mx").onclick = closeModal;
+  $("modalRoot").querySelectorAll("[data-v]").forEach(b => b.onclick = () => {
+    const v = b.dataset.v === "other" ? "Not on roster" : venues[+b.dataset.v];
+    // borrow that venue's SOS time so late checks still work
+    const j = jobsOnDay(rosterDay()).filter(x => x.venue === v).sort((a,b2) => (a.sosMin ?? 9999) - (b2.sosMin ?? 9999))[0];
+    S.clockJob = { jobKeys: [], venue: v, sos: j ? j.sos : "", sosMin: j ? j.sosMin : null, date: rosterDay(), unrostered: true,
+      notes: jobsOnDay(rosterDay()).filter(x => x.venue === v).map(x => ({ venue: x.venue, sos: x.sos, job: x.job })) };
+    openCamera(workerId, name, "on");
+  });
+  modalTimer = setTimeout(closeModal, 60000);
+}
+$("notListedBtn").onclick = () => {
+  const here = new Set(todayPeople().map(p => p.id));
+  const list = activeWorkers().filter(w => !here.has(w.id));
+  showModal('<h2>Who are you?</h2><p class="sub">Find your name. If it isn\'t here, ask a manager to add you.</p>' +
+    '<input class="pick" id="pickQ" placeholder="Type your name" autocomplete="off"><div class="picklist" id="pickL"></div><button class="btn big" id="mx">Cancel</button>');
+  const draw = () => {
+    const q = $("pickQ").value.trim().toLowerCase();
+    const l = list.filter(w => !q || w.name.toLowerCase().includes(q));
+    $("pickL").innerHTML = l.map(w => '<button data-id="' + esc(w.id) + '">' + esc(w.name) + '</button>').join("") || '<p class="muted">No one called that.</p>';
+  };
+  draw();
+  $("pickQ").addEventListener("input", draw);
+  $("pickL").addEventListener("click", e => { const b = e.target.closest("button"); if (b) askClock(b.dataset.id); });
+  $("mx").onclick = closeModal;
+  modalTimer = setTimeout(closeModal, 90000);
+};
+
+const TICK_SVG = '<div class="tick"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>';
+const CAM_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>';
+let camWorker = null, camName = "", camMode = "on", camStream = null;
+function stopCamera(){
+  if (camStream){ camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+}
+const first = n => String(n).split(" ")[0];
+/* Live camera inside the page, with a big button to take the photo. */
+function openCamera(workerId, name, mode){
+  if (window.__DEMO) return fileCamera(workerId, name, mode);
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) || S.noLiveCam) return fileCamera(workerId, name, mode);
+  camWorker = workerId; camName = name; camMode = mode;
+  clearTimeout(modalTimer); modalTimer = null;
+  showModal('<div class="cam"><video id="vid" playsinline autoplay muted></video><div class="camwait" id="camwait">Starting camera…</div><div class="flash" id="flash"></div></div>' +
+    '<h2 style="font-size:32px">Smile, ' + esc(first(name)) + '</h2><p class="sub">Look at the camera and tap the button.</p>' +
+    '<div class="stack"><button class="btn ' + (mode === "on" ? "go" : "stop") + ' big" id="snap" disabled>' + CAM_SVG + ' Clock ' + mode + '</button><button class="btn big" id="mx">Cancel</button></div>');
+  $("mx").onclick = () => { camWorker = null; closeModal(); };
+  modalTimer = setTimeout(() => { camWorker = null; closeModal(); }, 90000);
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 720 } }, audio: false })
+    .then(stream => {
+      if (camWorker !== workerId || !$("vid")){ stream.getTracks().forEach(t => t.stop()); return; }
+      camStream = stream;
+      const v = $("vid"); v.srcObject = stream;
+      const ready = () => { const cw = $("camwait"); if (cw) cw.remove(); const b = $("snap"); if (b) b.disabled = false; };
+      v.onloadedmetadata = () => { v.play().catch(() => {}); ready(); };
+    })
+    .catch(() => {
+      S.noLiveCam = true;
+      const cw = $("camwait");
+      if (cw) cw.innerHTML = 'The camera didn\'t start.<br>Tap below to use the camera app instead.';
+      const b = $("snap");
+      if (b){ b.disabled = false; b.innerHTML = CAM_SVG + ' Use camera app'; b.onclick = () => fileCamera(workerId, name, mode); }
+    });
+  $("snap").onclick = async () => {
+    const v = $("vid"); if (!v || !v.videoWidth) return;
+    const MAX = 360, k = Math.min(1, MAX / Math.max(v.videoWidth, v.videoHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+    const photo = c.toDataURL("image/jpeg", 0.7);
+    $("flash").classList.add("go");
+    $("snap").disabled = true; $("snap").textContent = "Saving…";
+    stopCamera();
+    camWorker = null;
+    await finishClock(workerId, name, mode, photo);
+  };
+}
+async function finishClock(workerId, name, mode, photo){
+  try { mode === "on" ? await clockOn(workerId, name, photo) : await clockOff(workerId, name, photo); }
+  catch (err){
+    showModal('<h2>That didn\'t save</h2><p class="sub">Please try again. If it keeps happening, tell a manager.</p><button class="btn big" id="mx">OK</button>');
+    $("mx").onclick = closeModal;
+  }
+}
+/* Test version only: no camera in the preview, so it uses a drawn photo */
+function demoPhoto(workerId, name, mode){
+  showModal('<div class="camicon">' + CAM_SVG + '</div><h2 style="font-size:32px">Smile, ' + esc(first(name)) + '</h2><p class="sub">The live site opens the camera here. This test version uses a stand-in photo.</p>' +
+    '<div class="stack"><button class="btn ' + (mode === "on" ? "go" : "stop") + ' big" id="snap">' + CAM_SVG + ' Clock ' + mode + '</button><button class="btn big" id="mx">Cancel</button></div>');
+  $("mx").onclick = closeModal;
+  $("snap").onclick = () => { $("snap").disabled = true; finishClock(workerId, name, mode, window.__DEMO_PHOTO(name)); };
+}
+/* Fallback: the device's own camera screen (must run inside the tap). */
+function fileCamera(workerId, name, mode){
+  camWorker = workerId; camName = name; camMode = mode;
+  clearTimeout(modalTimer); modalTimer = null;
+  const cam = $("cam"); cam.value = "";
+  cam.click();
+  showModal('<div class="camicon">' + CAM_SVG + '</div><h2>Smile, ' + esc(first(name)) + '</h2><p class="sub">Take your photo, then tap <b>Use Photo</b>. You\'re clocked ' + mode + ' once the photo is in.</p>' +
+    '<div class="stack"><button class="btn ' + (mode === "on" ? "go" : "stop") + ' big" id="mgo">' + CAM_SVG + ' Open camera again</button><button class="btn big" id="mx">Cancel</button></div>');
+  $("mgo").onclick = () => fileCamera(workerId, name, mode);
+  $("mx").onclick = () => { camWorker = null; closeModal(); };
+  modalTimer = setTimeout(closeModal, 120000);
+}
+function photoNeeded(workerId, name, mode){
+  showModal('<div class="camicon">' + CAM_SVG + '</div><h2>Photo needed</h2><p class="sub">' + esc(first(name)) + ', you need a photo to clock ' + mode + '. It only takes a second.</p>' +
+    '<div class="stack"><button class="btn ' + (mode === "on" ? "go" : "stop") + ' big" id="mgo">' + CAM_SVG + ' Take photo</button><button class="btn big" id="mx">Cancel</button></div>');
+  $("mgo").onclick = () => fileCamera(workerId, name, mode);
+  $("mx").onclick = () => { camWorker = null; closeModal(); };
+  modalTimer = setTimeout(() => { camWorker = null; closeModal(); }, 30000);
+}
+function shrinkPhoto(file){
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const MAX = 360;
+      const k = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL("image/jpeg", 0.7));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("bad image")); };
+    img.src = url;
+  });
+}
+$("cam").addEventListener("change", async () => {
+  const workerId = camWorker, name = camName, mode = camMode; const f = $("cam").files && $("cam").files[0];
+  if (!workerId) return;
+  if (!f) return photoNeeded(workerId, name, mode);
+  showModal('<div class="camicon">' + CAM_SVG + '</div><h2>Clocking you ' + mode + '…</h2><p class="sub">Saving your photo.</p>');
+  try {
+    const photo = await shrinkPhoto(f);
+    mode === "on" ? await clockOn(workerId, name, photo) : await clockOff(workerId, name, photo);
+  } catch (err){
+    showModal('<h2>That didn\'t save</h2><p class="sub">Please try again. If it keeps happening, tell a manager.</p><div class="stack"><button class="btn go big" id="mgo">' + CAM_SVG + ' Try again</button><button class="btn big" id="mx">Cancel</button></div>');
+    $("mgo").onclick = () => fileCamera(workerId, name, mode); $("mx").onclick = closeModal;
+  }
+  camWorker = null;
+});
+$("cam").addEventListener("cancel", () => { if (camWorker) photoNeeded(camWorker, camName, camMode); });
+
+async function ensureWorker(workerId, name){
+  if (S.workers.has(workerId)) return;
+  const w = { name, active: true, updatedAt: now() };
+  await S.db.collection(col("workers")).doc(workerId).set(w);
+  S.workers.set(workerId, w);
+}
+async function clockOn(workerId, name, photo){
+  if (!photo) throw new Error("photo required");
+  if (openShiftFor(workerId)) return closeModal();
+  const t = now();
+  const job = S.clockJob || { jobKeys: [], venue: "Not on roster", sos: "", sosMin: null, date: rosterDay(t), unrostered: true };
+  S.clockJob = null;
+  await ensureWorker(workerId, name);
+  const id = workerId + "_" + t;
+  const doc = { workerId, worker: name, date: job.date || rosterDay(t), on: t, off: null, open: true, source: "clock", hasPhoto: true, updatedAt: t,
+    jobKeys: job.jobKeys || [], venue: job.venue || "", sos: job.sos || "", sosMin: job.sosMin != null ? job.sosMin : null, unrostered: !!job.unrostered };
+  await S.db.collection(col("photos")).doc(id).set({ data: photo, workerId, date: doc.date, at: t });
+  await S.db.collection(col("shifts")).doc(id).set(doc);
+  const full = Object.assign({ id }, doc);
+  S.open.set(id, full); if (!S.recent.some(x => x.id === id)) S.recent.push(full); renderGrid();
+  const nh = notesHtml(job.notes || []);
+  showModal('<img class="selfie" alt="" src="' + esc(photo) + '"><h2>You\'re on, ' + esc(first(name)) + '</h2><p class="sub">You\'re clocked on' + (doc.venue ? ' at <b>' + esc(doc.venue) + '</b>' : '') + '.' + (nh ? ' Here are the notes for your job:' : ' Have a good night.') + '</p>' + nh + '<button class="btn big" id="mx">Done</button>', { autoClose: nh ? 180000 : 6000 });
+  $("mx").onclick = closeModal;
+}
+/* clocking off needs no photo */
+async function clockOff(workerId, name, gear){
+  const s = openShiftFor(workerId); if (!s) return closeModal();
+  const t = now();
+  await S.db.collection(col("shifts")).doc(s.id).update(Object.assign({ off: t, open: false, updatedAt: t }, gear || {}));
+  S.open.delete(s.id);
+  const r = S.recent.find(x => x.id === s.id); if (r) Object.assign(r, { off: t, open: false });
+  renderGrid();
+  showModal(TICK_SVG + '<h2>See you, ' + esc(first(name)) + '</h2><p class="sub">You\'re clocked off. Thanks for tonight.</p><button class="btn big" id="mx">Done</button>', { autoClose: 5000 });
+  $("mx").onclick = closeModal;
+}
+
+/* ================= manager PIN ================= */
+async function hashPin(pin, salt){
+  try {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + ":" + pin));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,"0")).join("");
+  } catch (e){
+    let h = 5381; const s = salt + ":" + pin; for (let i=0;i<s.length;i++) h = ((h<<5)+h + s.charCodeAt(i))|0; return "d" + (h>>>0).toString(16);
+  }
+}
+let pinState = null, pinFails = 0, pinLockUntil = 0;
+function pinKeys(e){
+  if (!pinState) return;
+  if (/^[0-9]$/.test(e.key)) pinPress(e.key);
+  else if (e.key === "Backspace") pinPress("back");
+  else if (e.key === "Escape") closeModal();
+}
+function openPin(mode){
+  if (!S.connected){ okModal("Not connected", "The manager screen needs the internet. Check the connection and try again."); return; }
+  if (mode === "enter" && S.settingsLoaded && !(S.settings && S.settings.pinHash)) mode = "create";
+  pinState = { mode, step: mode === "enter" ? "enter" : "new", digits: "", first: "" };
+  drawPin();
+  document.addEventListener("keydown", pinKeys);
+}
+function pinTitle(){
+  const st = pinState;
+  if (st.step === "enter") return ["Manager PIN", window.__DEMO_PIN_HINT || ""];
+  if (st.step === "new") return [st.mode === "create" ? "Create a manager PIN" : "New PIN", st.mode === "create" ? "Pick 4 digits. Workers shouldn't know it." : "Pick 4 new digits."];
+  return ["Type it again", "To make sure it's right."];
+}
+function drawPin(){
+  showModal('<div class="pinbox"><h2 id="pinT"></h2><p class="sub" id="pinS" style="margin-bottom:14px"></p>' +
+    '<div class="pins" id="pins">' + [0,1,2,3].map(() => '<i></i>').join("") + '</div>' +
+    '<div class="pinmsg" id="pinmsg"></div>' +
+    '<div class="pad">' + ["1","2","3","4","5","6","7","8","9","x","0","back"].map(k =>
+      '<button data-k="' + k + '" aria-label="' + (k==="x" ? "Cancel" : k==="back" ? "Delete" : k) + '">' +
+      (k === "x" ? '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>' :
+       k === "back" ? '<svg width="28" height="24" viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M9 4h15a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9l-7-8z"/><path d="m13 9 6 6m0-6-6 6"/></svg>' : k) +
+      '</button>').join("") + '</div></div>');
+  $("modalRoot").querySelector(".pad").addEventListener("click", e => { const b = e.target.closest("button"); if (b) pinPress(b.dataset.k); });
+  refreshPin();
+}
+function refreshPin(msg){
+  if (!pinState || !$("pins")) return;
+  const [t, sub] = pinTitle();
+  $("pinT").textContent = t;
+  $("pinS").textContent = sub;
+  $("pinS").style.display = sub ? "" : "none";
+  [...$("pins").children].forEach((dot, i) => dot.className = i < pinState.digits.length ? "f" : "");
+  if (msg !== undefined) $("pinmsg").textContent = msg;
+}
+function shakePins(msg){
+  pinState.digits = ""; refreshPin(msg);
+  const p = $("pins"); p.classList.remove("shake"); void p.offsetWidth; p.classList.add("shake");
+}
+async function pinPress(k){
+  const st = pinState; if (!st) return;
+  if (k === "x") { pinState = null; return closeModal(); }
+  if (k === "back") { st.digits = st.digits.slice(0,-1); return refreshPin(""); }
+  if (st.digits.length >= 4) return;
+  st.digits += k; refreshPin("");
+  if (st.digits.length < 4) return;
+  const entered = st.digits;
+  if (st.step === "enter"){
+    if (Date.now() < pinLockUntil) return shakePins("Too many tries. Wait " + Math.ceil((pinLockUntil-Date.now())/1000) + "s.");
+    const s = S.settings || {};
+    const h = await hashPin(entered, s.pinSalt || "");
+    if (h === s.pinHash){ pinFails = 0; pinState = null; closeModal(); enterManager(); }
+    else {
+      pinFails++;
+      if (pinFails >= 5){ pinLockUntil = Date.now() + 30000; pinFails = 0; return shakePins("Too many tries. Wait 30s."); }
+      shakePins("Wrong PIN");
+    }
+  } else if (st.step === "new"){
+    st.first = entered; st.step = "confirm"; st.digits = "";
+    setTimeout(() => refreshPin(""), 150);
+  } else {
+    if (entered !== st.first){ st.step = "new"; st.first = ""; return shakePins("Those didn't match. Start again."); }
+    const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    const pinHash = await hashPin(entered, salt);
+    try {
+      await S.db.doc(col("config") + "/settings").set(Object.assign({}, S.settings || {}, { pinHash, pinSalt: salt, updatedAt: now() }));
+      S.settings = Object.assign({}, S.settings || {}, { pinHash, pinSalt: salt });
+      const wasCreate = st.mode === "create"; pinState = null;
+      showModal(TICK_SVG + '<h2>PIN saved</h2><p class="sub">Use it to open the manager screen.</p><button class="btn big" id="mx">' + (wasCreate ? "Open manager screen" : "Done") + '</button>');
+      $("mx").onclick = () => { closeModal(); if (wasCreate) enterManager(); };
+    } catch (e){ shakePins("Couldn't save the PIN. Try again."); }
+  }
+}
+$("mgrBtn").onclick = () => S.isManager ? enterManager() : openPin("enter");
+$("changePin").onclick = () => openPin("change");
+
+/* ================= manager view ================= */
+let idleT = null;
+function bumpIdle(){ clearTimeout(idleT); if (S.mgr && !S.isManager) idleT = setTimeout(exitManager, 5*60*1000); }
+["pointerdown","keydown","input"].forEach(ev => document.addEventListener(ev, bumpIdle, true));
+
+function enterManager(){
+  S.mgr = true; S.day = "all"; S.edits = {};
+  S.weekStart = mondayOf(rosterDay());
+  showView("mgrView");
+  window.scrollTo(0,0);
+  $("addDate").value = rosterDay();
+  subscribeWeek(); renderManager(); bumpIdle();
+  sweepOldPhotos();
+}
+async function sweepOldPhotos(){
+  try {
+    const cutoff = now() - 56*86400000;
+    const old = await S.db.collection(col("photos")).where("at", "<", cutoff).limit(200).get();
+    for (const d of old.docs){ await S.db.collection(col("photos")).doc(d.id).delete(); }
+  } catch (e){}
+}
+function exitManager(){
+  S.mgr = false; clearTimeout(idleT);
+  unsubAll(weekSubs);
+  closeModal();
+  showView("clockView");
+  renderGrid(); window.scrollTo(0,0);
+}
+$("lockBtn").onclick = exitManager;
+function goWeek(ws){ S.weekStart = ws; S.day = "all"; S.edits = {}; subscribeWeek(); renderManager(); }
+$("prevWk").onclick = () => goWeek(addDays(S.weekStart,-7));
+$("nextWk").onclick = () => goWeek(addDays(S.weekStart, 7));
+$("thisWk").onclick = () => goWeek(mondayOf(rosterDay()));
+
+let weekSubs = [];
+function unsubAll(list){ while (list.length){ try { list.pop()(); } catch (e){} } }
+function subscribeWeek(){
+  unsubAll(weekSubs);
+  S.week = []; S.weekLoaded = false; S.photos = new Map(); S.weekRoster = null; S.weekRosterLoaded = false;
+  if (!S.db) return;
+  const ws = S.weekStart, we = addDays(ws, 6);
+  weekSubs.push(S.db.collection(col("photos")).where("date", ">=", ws).where("date", "<=", we).onSnapshot(snap => {
+    S.photos = new Map(snap.docs.map(d => [d.id, (d.data() || {}).data]));
+    renderManagerSoon();
+  }, () => {}));
+  weekSubs.push(S.db.collection(col("shifts")).where("date", ">=", ws).where("date", "<=", we).onSnapshot(snap => {
+    S.week = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+    S.weekLoaded = true;
+    renderManagerSoon();
+  }, () => { S.weekLoaded = true; renderManagerSoon(); }));
+  weekSubs.push(S.db.doc(col("roster") + "/" + ws).onSnapshot(snap => {
+    S.weekRoster = snap.exists ? snap.data() : null; S.weekRosterLoaded = true;
+    renderManagerSoon();
+  }, () => { S.weekRosterLoaded = true; renderManagerSoon(); }));
+}
+let pendingRender = false;
+function renderManagerSoon(){
+  if (!S.mgr) return;
+  const t = document.activeElement;
+  if (t && $("shiftTbl").contains(t) && (t.tagName === "INPUT")){ pendingRender = true; return; }
+  renderManager();
+}
+$("shiftTbl").addEventListener("focusout", () => setTimeout(() => { if (pendingRender && !$("shiftTbl").contains(document.activeElement)){ pendingRender = false; renderManager(); } }, 0));
+
+function workerName(s){ return nameOf(s.workerId, s.worker || "Unknown"); }
+function weekJobs(){ return S.weekRoster && S.weekRoster.jobs ? S.weekRoster.jobs : []; }
+/* roster check: one row per rostered job (or unrostered shift), with what actually happened */
+function checkRows(scopeDay){
+  const jobs = weekJobs().filter(j => scopeDay === "all" || j.date === scopeDay);
+  const groups = groupsFor(jobs);
+  const byKey = new Map(); groups.forEach(g => g.jobs.forEach(j => byKey.set(j, g)));
+  const t = now();
+  const used = new Set();
+  const rows = jobs.map(j => {
+    const g = byKey.get(j);
+    const s = g ? shiftForGroup(g, S.week) : null;
+    if (s) used.add(s.id);
+    let status;
+    if (!j.staff) status = { k: "nostaff", html: '<span class="tag grey">No staff</span>' };
+    else if (s){
+      const late = lateBy(s);
+      status = { k: late != null && late > 0 ? "late" : "ok", late, html: lateTag(late) + (s.off == null ? ' <span class="tag">On now</span>' : '') };
+    } else {
+      const due = j.sosMin != null ? sosMs(j.date, j.sosMin) : wallToMs(...j.date.split("-").map(Number), 23, 59);
+      status = t > due ? { k: "missing", html: '<span class="tag bad">Not clocked on</span>' } : { k: "upcoming", html: '<span class="tag grey">Upcoming</span>' };
+    }
+    return { date: j.date, sosMin: j.sosMin, sos: j.sos, venue: j.venue, job: j.job, staff: j.staff ? nameOf(workerIdFor(j.staff), j.staff) : "", note: j.note, shift: s, status };
+  });
+  // shifts that weren't on the allocation
+  S.week.filter(s => (scopeDay === "all" || s.date === scopeDay) && !used.has(s.id) && !(s.jobKeys || []).length).forEach(s => {
+    rows.push({ date: s.date, sosMin: s.sosMin, sos: s.sos, venue: s.venue || "Not on roster", staff: workerName(s), shift: s,
+      status: { k: "extra", html: '<span class="tag warn">Not on allocation</span>' } });
+  });
+  rows.sort((a,b) => a.date.localeCompare(b.date) || (a.sosMin ?? 2000) - (b.sosMin ?? 2000) || a.staff.localeCompare(b.staff));
+  return rows;
+}
+
+function renderManager(){
+  if (!S.mgr) return;
+  const ws = S.weekStart, we = addDays(ws,6), today = rosterDay();
+  $("wkLbl").textContent = keyLabel(ws, true) + " – " + keyLabel(we, true);
+  $("thisWk").disabled = ws === mondayOf(today);
+
+  // roster info
+  const R = S.weekRoster;
+  $("rosterInfo").innerHTML = !S.weekRosterLoaded ? "" : R
+    ? '<div class="rosterinfo"><span>Staff allocation: ' + (R.jobs || []).length + ' jobs</span><span class="muted">from tab “' + esc(R.sheet || "") + '”' + (R.uploadedAt ? ', uploaded ' + esc(keyLabel(dayKey(R.uploadedAt), true)) + ' ' + niceTime(R.uploadedAt) : '') + (R.fileName ? ' (' + esc(R.fileName) + ')' : '') + '</span></div>'
+    : '<div class="rosterinfo none">No staff allocation uploaded for this week yet. Tap “Upload staff allocation” and pick the Excel.</div>';
+
+  // day chips: rostered jobs per day
+  const counts = {}; weekJobs().forEach(j => counts[j.date] = (counts[j.date]||0) + 1);
+  let chips = '<button class="chip' + (S.day==="all" ? " sel" : "") + '" data-day="all">Whole week <span class="c">' + weekJobs().length + '</span></button>';
+  for (let i=0;i<7;i++){
+    const k = addDays(ws,i);
+    chips += '<button class="chip' + (S.day===k ? " sel" : "") + (k===today ? " today" : "") + '" data-day="' + k + '">' + keyLabel(k,true) + (counts[k] ? ' <span class="c">' + counts[k] + '</span>' : '') + '</button>';
+  }
+  $("chips").innerHTML = chips;
+
+  const scope = S.day === "all" ? "this week" : "on " + keyLabel(S.day, true);
+  const rows = checkRows(S.day);
+  const cnt = k => rows.filter(r => r.status.k === k).length;
+  const rostered = rows.filter(r => r.status.k !== "extra").length;
+  $("stats").innerHTML =
+    '<div class="stat"><label>Jobs rostered</label><b class="num">' + rostered + '</b></div>' +
+    '<div class="stat"><label>Clocked on time</label><b class="num">' + cnt("ok") + '</b></div>' +
+    '<div class="stat' + (cnt("late") ? " warnc" : "") + '"><label>Late</label><b class="num">' + cnt("late") + '</b></div>' +
+    '<div class="stat' + (cnt("missing") ? " badc" : "") + '"><label>Not clocked on</label><b class="num">' + cnt("missing") + '</b>' + (cnt("upcoming") ? '<small class="muted">' + cnt("upcoming") + ' still to come</small>' : '') + '</div>';
+
+  // wages
+  const dayK = S.day !== "all" ? S.day : (today >= ws && today <= we ? today : null);
+  const wd = dayK ? sumPay(S.week.filter(s => s.date === dayK)) : null;
+  const ww = sumPay(S.week);
+  const missNote = m => m ? '<small>' + m + ' job' + (m > 1 ? 's have' : ' has') + ' no rate set</small>' : '';
+  $("wages").innerHTML =
+    '<div class="stat wage"><label>Wages ' + (dayK ? (dayK === today ? "today · " : "on ") + esc(keyLabel(dayK, true)) : "for a day") + '</label>' +
+      (wd ? '<b class="num">' + money(wd.t) + '</b>' + missNote(wd.miss) : '<b style="font-size:20px;margin-top:10px">Pick a day above</b>') + '</div>' +
+    '<div class="stat wage solid"><label>Wages ' + (ws === mondayOf(today) ? "this week" : "for the week") + '</label><b class="num">' + money(ww.t) + '</b>' + missNote(ww.miss) + '</div>';
+
+  const list = S.week.filter(s => S.day === "all" || s.date === S.day).sort((a,b) => a.date.localeCompare(b.date) || a.on - b.on);
+  const openNow = list.filter(s => s.off == null);
+  $("openAlert").innerHTML = openNow.length ? '<div class="alert" style="display:block;line-height:1.6"><b>Still clocked on (' + openNow.length + '):</b> ' +
+    openNow.map(s => esc(workerName(s)) + ' <span style="font-weight:500;opacity:.8">(' + esc(s.venue || "") + ', since ' + niceTime(s.on) + (s.date !== today ? ", " + keyLabel(s.date) : "") + ')</span>').join(" · ") +
+    '<div style="font-weight:500;font-size:14px">These aren\'t paid until they clock off.</div></div>' : "";
+
+  const gearIssues = list.filter(s => s.gearMissing || s.gearBroken);
+  $("openAlert").innerHTML += gearIssues.length ? '<div class="alert" style="display:block;line-height:1.7;background:var(--danger-bg);color:var(--danger)"><b>Gear problems ' + esc(scope) + ' (' + gearIssues.length + '):</b>' +
+    gearIssues.map(s => '<div><b>' + esc(workerName(s)) + '</b> <span style="font-weight:500">· ' + esc(keyLabel(s.date, true)) + ' · ' + esc(s.venue || "") + '</span> — ' + esc(gearText(s).join(" · ")) + '</div>').join("") + '</div>' : "";
+
+  // roster check
+  $("checkTitle").textContent = "Roster check " + scope;
+  const C = $("checkTbl");
+  if (!S.weekRosterLoaded || !S.weekLoaded) C.innerHTML = '<tr><td class="muted" style="padding:24px 20px">Loading…</td></tr>';
+  else if (!rows.length) C.innerHTML = '<tr><td class="muted" style="padding:24px 20px">' + (R ? 'No jobs ' + esc(scope) + '.' : 'Upload the staff allocation to see who should be working.') + '</td></tr>';
+  else {
+    let lastDay = null;
+    C.innerHTML = '<thead><tr><th>SOS</th><th>Venue</th><th>Staff</th><th>Clocked on</th><th>Clocked off</th><th>Status</th></tr></thead><tbody>' +
+      rows.map(r => {
+        const dayRow = S.day === "all" && r.date !== lastDay ? '<tr class="dayrow"><td colspan="6">' + esc(keyLabel(r.date, true)) + '</td></tr>' : '';
+        lastDay = r.date;
+        return dayRow + '<tr><td class="num"><b>' + esc(r.sos || "TBC") + '</b></td><td class="wrapc">' + esc(r.venue) + '</td><td class="wname">' + (r.staff ? esc(r.staff) : '<span class="muted">' + esc(r.note || "—") + '</span>') + '</td>' +
+          '<td class="num">' + (r.shift ? niceTime(r.shift.on) : '<span class="muted">–</span>') + '</td>' +
+          '<td class="num">' + (r.shift && r.shift.off != null ? niceTime(r.shift.off) : '<span class="muted">–</span>') + '</td>' +
+          '<td>' + r.status.html + '</td></tr>';
+      }).join("") + '</tbody>';
+  }
+
+  // shift table
+  $("shiftsTitle").textContent = "Fix a clock-on or clock-off time";
+  const T = $("shiftTbl");
+  if (!S.weekLoaded){ T.innerHTML = '<tr><td class="muted" style="padding:24px 20px">Loading shifts…</td></tr>'; }
+  else if (!list.length){ T.innerHTML = '<tr><td class="muted" style="padding:24px 20px">No shifts ' + esc(scope) + '.</td></tr>'; }
+  else {
+    T.innerHTML = '<thead><tr><th>Worker / job</th><th>Date</th><th>Clock on</th><th>Clock off</th><th class="r">Time</th><th>SOS check</th><th></th></tr></thead><tbody>' +
+      list.map(s => {
+        const e = S.edits[s.id] || {};
+        const dv = e.date ?? s.date, onv = e.on ?? hhmm(s.on), offv = e.off ?? (s.off != null ? hhmm(s.off) : "");
+        const p = S.edits[s.id] ? previewTimes(dv, onv, offv) : { on: s.on, off: s.off };
+        const dirty = !!(S.edits[s.id] && (dv !== s.date || onv !== hhmm(s.on) || offv !== (s.off != null ? hhmm(s.off) : "")));
+        const nextDay = p && p.off != null && dayKey(p.off) !== dv;
+        const late = p ? lateBy(Object.assign({}, s, { date: dv }), p.on) : null;
+        const actions = S.confirmDel === s.id
+          ? '<span class="muted" style="font-size:14px;margin-right:6px">Delete this shift?</span><button class="btn small danger" data-act="del-yes" data-id="' + esc(s.id) + '">Delete</button> <button class="btn small" data-act="del-no">Keep</button>'
+          : '<button class="btn small' + (dirty ? " primary" : "") + '" data-act="save" data-id="' + esc(s.id) + '"' + (dirty ? "" : " disabled") + '>Save</button> <button class="btn small" data-act="del" data-id="' + esc(s.id) + '">Delete</button>';
+        return '<tr data-id="' + esc(s.id) + '">' +
+          '<td class="wname">' + esc(workerName(s)) + '<div class="jobtxt">' + esc(s.venue || "Not on roster") + (s.sos ? ' · SOS ' + esc(s.sos) : '') + '</div></td>' +
+          '<td><input type="date" data-f="date" value="' + esc(dv) + '"' + (dv !== s.date ? ' class="dirty"' : '') + '></td>' +
+          '<td>' + photoThumb(s, "on") + '<input type="time" data-f="on" value="' + esc(onv) + '"' + (onv !== hhmm(s.on) ? ' class="dirty"' : '') + '></td>' +
+          '<td>' + photoThumb(s, "off") + '<input type="time" data-f="off" value="' + esc(offv) + '"' + (offv !== (s.off != null ? hhmm(s.off) : "") ? ' class="dirty"' : '') + '>' + (nextDay ? '<span class="nextday">+1 day</span>' : '') + (s.off == null && !offv ? ' <span class="tag">On shift</span>' : '') + gearTags(s) + '</td>' +
+          '<td class="r num">' + (p && p.off != null ? dur(p.off - p.on) : "–") + '</td>' +
+          '<td>' + (s.sosMin != null ? lateTag(late) : '<span class="muted">–</span>') + '</td>' +
+          '<td class="r">' + actions + '</td></tr>';
+      }).join("") + '</tbody>';
+  }
+
+  // pay table
+  $("payTitle").textContent = "Pay " + scope;
+  const P = $("payTbl");
+  const by = new Map();
+  list.forEach(s => {
+    const k = s.workerId; if (!by.has(k)) by.set(k, { id: k, name: workerName(s), jobs: 0, h: 0, late: 0, open: false });
+    const r = by.get(k);
+    if (s.off != null){ r.jobs++; r.h += hoursOf(s.on, s.off); } else r.open = true;
+    const l = lateBy(s); if (l != null && l > 0) r.late++;
+  });
+  const prow = [...by.values()].sort((a,b) => a.name.localeCompare(b.name));
+  if (!prow.length) P.innerHTML = '<tr><td class="muted" style="padding:24px 20px">Nobody has worked ' + esc(scope) + ' yet.</td></tr>';
+  else {
+    let J = 0, Hh = 0, W = 0, miss = false;
+    const body = prow.map(r => {
+      const rate = rateFor(r.id); const wage = rate == null ? null : r.jobs * rate;
+      J += r.jobs; Hh += r.h; if (wage != null) W += wage; else if (r.jobs) miss = true;
+      return '<tr><td class="wname">' + esc(r.name) + (r.open ? ' <span class="tag">On shift</span>' : '') + '</td><td class="r num">' + r.jobs + '</td><td class="r num">' + f2(r.h) + '</td><td class="r num">' + (r.late ? '<span class="tag warn">' + r.late + '</span>' : '0') + '</td>' +
+        '<td class="r num">' + (rate == null ? '<span class="tag warn">No rate</span>' : money(rate)) + '</td><td class="r num"><b>' + (wage == null ? '–' : money(wage)) + '</b></td></tr>';
+    }).join("");
+    P.innerHTML = '<thead><tr><th>Worker</th><th class="r">Jobs</th><th class="r">Hours</th><th class="r">Late</th><th class="r">Rate per job</th><th class="r">Wages</th></tr></thead><tbody>' + body +
+      '</tbody><tfoot><tr><td>Total</td><td class="r num">' + J + '</td><td class="r num">' + f2(Hh) + '</td><td></td><td></td><td class="r num">' + money(W) + (miss ? '<div class="muted" style="font-size:12px;font-weight:600">+ jobs with no rate</div>' : '') + '</td></tr></tfoot>';
+  }
+
+  // add-shift form
+  const act = activeWorkers();
+  const sel = $("addWorker"); const prev = sel.value;
+  sel.innerHTML = act.map(w => '<option value="' + esc(w.id) + '">' + esc(w.name) + '</option>').join("");
+  if (prev && act.some(w => w.id === prev)) sel.value = prev;
+  if (S.day !== "all" && !$("addDate").dataset.touched) $("addDate").value = S.day;
+  syncAddJobs();
+
+  // workers
+  $("wkCount").textContent = act.length + (act.length === 1 ? " worker" : " workers");
+  $("wchips").innerHTML = act.map(w => S.confirmRemove === w.id
+    ? '<span class="wchip confirm"><span>Remove ' + esc(w.name) + '? Their past shifts stay.</span><button class="btn small danger" data-act="rm-yes" data-id="' + esc(w.id) + '" style="width:auto;border-radius:10px">Remove</button><button class="btn small" data-act="rm-no" style="width:auto;border-radius:10px;color:var(--ink)">Keep</button></span>'
+    : '<span class="wchip">' + esc(w.name) + (() => { const r = rateFor(w.id); return '<button class="ratebtn' + (r != null ? '' : ' none') + '" data-act="rate" data-id="' + esc(w.id) + '" aria-label="Pay rate for ' + esc(w.name) + '">' + (r != null ? '$' + r + '/job' : 'Set rate') + '</button>'; })() + '<button data-act="rm" data-id="' + esc(w.id) + '" aria-label="Remove ' + esc(w.name) + '">×</button></span>').join("") ||
+    '<span class="muted">No workers yet. They\'re added when you upload the staff allocation.</span>';
+}
+
+function gearText(s){
+  const out = [];
+  if (s.gearMissing) out.push("Missing" + (s.gearMissingNote ? ": " + s.gearMissingNote : ""));
+  if (s.gearBroken) out.push("Broken" + (s.gearBrokenNote ? ": " + s.gearBrokenNote : ""));
+  return out;
+}
+function gearTags(s){
+  return (s.gearMissing ? ' <span class="tag bad">Missing' + (s.gearMissingNote ? ': ' + esc(s.gearMissingNote) : '') + '</span>' : '') +
+    (s.gearBroken ? ' <span class="tag warn">Broken' + (s.gearBrokenNote ? ': ' + esc(s.gearBrokenNote) : '') + '</span>' : '');
+}
+function photoThumb(s, which){
+  const key = which === "off" ? s.id + "_off" : s.id;
+  const src = S.photos.get(key);
+  if (src && /^data:image\/jpeg;base64,/.test(src)) return '<button class="thumb" data-act="photo" data-id="' + esc(s.id) + '" data-which="' + which + '" style="background:url(' + esc(src) + ') center/cover" aria-label="See clock-' + which + ' photo"></button>';
+  if (which === "off") return "";
+  const had = which === "off" ? s.hasOffPhoto : s.hasPhoto;
+  return '<span class="nothumb" title="' + (had ? "Photo deleted after 8 weeks" : "No photo") + '"></span>';
+}
+function previewTimes(date, on, off){
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(on)) return null;
+  const [y,m,d] = date.split("-").map(Number);
+  const [oh,om] = on.split(":").map(Number);
+  // an early-morning clock-on (before 4am) for a night job belongs to the next calendar day
+  let onMs = wallToMs(y,m,d,oh,om);
+  if (oh < DAY_ROLL_HOURS){ const n = addDays(date,1).split("-").map(Number); onMs = wallToMs(n[0],n[1],n[2],oh,om); }
+  let offMs = null;
+  if (/^\d{2}:\d{2}$/.test(off)){
+    const [fh,fm] = off.split(":").map(Number);
+    offMs = wallToMs(y,m,d,fh,fm);
+    if (offMs < onMs){ const n = addDays(date,1).split("-").map(Number); offMs = wallToMs(n[0],n[1],n[2],fh,fm); }
+  }
+  return { on: onMs, off: offMs };
+}
+
+$("editToggle").onclick = () => {
+  const open = $("editBody").classList.toggle("hidden") === false;
+  $("editToggle").textContent = open ? "Hide ▴" : "Edit times ▾";
+  $("editToggle").setAttribute("aria-expanded", open);
+};
+$("chips").addEventListener("click", e => {
+  const b = e.target.closest(".chip"); if (!b) return;
+  S.day = b.dataset.day; renderManager();
+});
+function onRowEdit(e){
+  const inp = e.target.closest("input"); if (!inp) return;
+  const id = inp.closest("tr").dataset.id;
+  const s = S.week.find(x => x.id === id); if (!s) return;
+  const e0 = S.edits[id] || (S.edits[id] = { date: s.date, on: hhmm(s.on), off: s.off != null ? hhmm(s.off) : "" });
+  e0[inp.dataset.f] = inp.value;
+  const tr = inp.closest("tr");
+  const p = previewTimes(e0.date, e0.on, e0.off);
+  const cells = tr.querySelectorAll("td");
+  cells[4].textContent = p && p.off != null ? dur(p.off - p.on) : "–";
+  if (s.sosMin != null) cells[5].innerHTML = lateTag(p ? lateBy(Object.assign({}, s, { date: e0.date }), p.on) : null);
+  inp.classList.add("dirty");
+  const sv = tr.querySelector('[data-act="save"]'); if (sv){ sv.disabled = false; sv.classList.add("primary"); }
+}
+$("shiftTbl").addEventListener("input", onRowEdit);
+$("shiftTbl").addEventListener("change", onRowEdit);
+$("shiftTbl").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const id = b.dataset.id, act = b.dataset.act;
+  if (act === "photo"){
+    const which = b.dataset.which;
+    const s = S.week.find(x => x.id === id); const src = S.photos.get(which === "off" ? id + "_off" : id); if (!s || !src) return;
+    const t = which === "off" ? s.off : s.on;
+    showModal('<img class="bigphoto" alt="" src="' + esc(src) + '"><h2 style="font-size:28px">' + esc(workerName(s)) + '</h2><p class="sub num">Clocked ' + which + ' ' + esc(keyLabel(dayKey(t), true)) + ' at ' + niceTime(t) + (s.venue ? ' · ' + esc(s.venue) : '') + '</p><button class="btn big" id="mx">Close</button>');
+    $("mx").onclick = closeModal; return;
+  }
+  if (act === "del"){ S.confirmDel = id; return renderManager(); }
+  if (act === "del-no"){ S.confirmDel = null; return renderManager(); }
+  if (act === "del-yes"){
+    b.disabled = true;
+    try { await S.db.collection(col("shifts")).doc(id).delete(); S.db.collection(col("photos")).doc(id).delete().catch(() => {}); S.db.collection(col("photos")).doc(id + "_off").delete().catch(() => {}); S.week = S.week.filter(x => x.id !== id); S.open.delete(id); S.recent = S.recent.filter(x => x.id !== id); } catch (err){ flash("dlMsg", "Couldn't delete that shift. Try again.", true); }
+    S.confirmDel = null; delete S.edits[id]; renderManager(); renderGrid(); return;
+  }
+  if (act === "save"){
+    const s = S.week.find(x => x.id === id); const ed = S.edits[id]; if (!s || !ed) return;
+    const p = previewTimes(ed.date, ed.on, ed.off);
+    if (!p){ return flash("dlMsg", "Check the date and clock-on time for " + workerName(s) + ".", true); }
+    if (p.off != null && (p.off - p.on) > 20*3600000) return flash("dlMsg", "That shift would be over 20 hours. Check the times.", true);
+    b.disabled = true; b.textContent = "Saving…";
+    const upd = { date: ed.date, on: p.on, off: p.off, open: p.off == null, updatedAt: now(), source: "edited" };
+    try {
+      await S.db.collection(col("shifts")).doc(id).update(upd);
+      Object.assign(s, upd); delete S.edits[id];
+      if (upd.open) S.open.set(id, Object.assign({}, s)); else S.open.delete(id);
+      flash("dlMsg", "Saved " + workerName(s) + "'s shift.");
+    } catch (err){ flash("dlMsg", "Couldn't save. Try again.", true); }
+    renderManager(); renderGrid();
+  }
+});
+
+function flash(id, text, bad){
+  const el = $(id); el.textContent = text; el.className = "msg " + (bad ? "err" : "ok");
+  clearTimeout(el._t); el._t = setTimeout(() => { el.textContent = ""; }, 6000);
+}
+
+/* ----- add a shift by hand: the job list comes from that worker's jobs on that date ----- */
+$("addDate").addEventListener("input", e => { e.target.dataset.touched = "1"; syncAddJobs(); });
+$("addWorker").addEventListener("change", syncAddJobs);
+function addJobOptions(){
+  const wid = $("addWorker").value, date = $("addDate").value;
+  const jobs = S.weekRoster && date >= S.weekStart && date <= addDays(S.weekStart, 6) ? weekJobs() : [];
+  const own = groupsFor(jobs.filter(j => j.date === date)).filter(g => g.wid === wid);
+  const venues = [...new Set(jobs.filter(j => j.date === date).map(j => j.venue))].sort();
+  return { own, venues };
+}
+function syncAddJobs(){
+  const sel = $("addJob"); const prev = sel.value;
+  const { own, venues } = addJobOptions();
+  sel.innerHTML = own.map((g, i) => '<option value="g' + i + '">' + esc(venuesOf(g) + " · " + sosText(g)) + '</option>').join("") +
+    (venues.length ? '<optgroup label="Other venues that day">' + venues.map((v, i) => '<option value="v' + i + '">' + esc(v) + '</option>').join("") + '</optgroup>' : '') +
+    '<option value="none">Not on the roster</option>';
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+$("addForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const wid = $("addWorker").value, date = $("addDate").value, on = $("addOn").value, off = $("addOff").value;
+  if (!wid) return flash("addMsg", "Add a worker first.", true);
+  if (!date || !on || !off) return flash("addMsg", "Fill in the date, clock-on and clock-off.", true);
+  const p = previewTimes(date, on, off);
+  if (!p || p.off == null) return flash("addMsg", "Check the times.", true);
+  if (p.off - p.on > 20*3600000) return flash("addMsg", "That shift would be over 20 hours. Check the times.", true);
+  const { own, venues } = addJobOptions(); const v = $("addJob").value;
+  let job;
+  if (v[0] === "g") job = jobFromGroups([own[+v.slice(1)]]);
+  else if (v[0] === "v"){ const vn = venues[+v.slice(1)]; const j = weekJobs().filter(x => x.date === date && x.venue === vn).sort((a,b) => (a.sosMin ?? 9999) - (b.sosMin ?? 9999))[0]; job = { jobKeys: [], venue: vn, sos: j ? j.sos : "", sosMin: j ? j.sosMin : null, unrostered: true }; }
+  else job = { jobKeys: [], venue: "Not on roster", sos: "", sosMin: null, unrostered: true };
+  const w = S.workers.get(wid);
+  const id = wid + "_" + p.on;
+  try {
+    const doc = { workerId: wid, worker: w.name, date, on: p.on, off: p.off, open: false, source: "manual", updatedAt: now(),
+      jobKeys: job.jobKeys, venue: job.venue, sos: job.sos || "", sosMin: job.sosMin != null ? job.sosMin : null, unrostered: !!job.unrostered };
+    await S.db.collection(col("shifts")).doc(id).set(doc);
+    flash("addMsg", "Added " + w.name + ", " + keyLabel(date, true) + ", " + niceTime(p.on) + "–" + niceTime(p.off) + " at " + job.venue + ".");
+    $("addOn").value = ""; $("addOff").value = "";
+    if (date < S.weekStart || date > addDays(S.weekStart,6)) goWeek(mondayOf(date));
+  } catch (err){ flash("addMsg", "Couldn't add the shift. Try again.", true); }
+});
+
+/* ----- workers ----- */
+$("wchips").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const id = b.dataset.id, act = b.dataset.act;
+  if (act === "rate") return editRate(id);
+  if (act === "rm"){ S.confirmRemove = id; return renderManager(); }
+  if (act === "rm-no"){ S.confirmRemove = null; return renderManager(); }
+  if (act === "rm-yes"){
+    const w = S.workers.get(id);
+    try { await S.db.collection(col("workers")).doc(id).update({ active: false, updatedAt: now() }); w.active = false; flash("workerMsg", w.name + " removed. Their past shifts are kept."); }
+    catch (err){ flash("workerMsg", "Couldn't remove. Try again.", true); }
+    S.confirmRemove = null; renderManager(); renderGrid();
+  }
+});
+function editRate(id){
+  const w = S.workers.get(id); if (!w) return;
+  showModal('<h2 style="font-size:30px">' + esc(w.name) + '</h2><p class="sub">Pay rate, dollars per job.</p>' +
+    '<div class="rateform"><div class="field"><label for="rt">Rate per job</label><input id="rt" type="number" inputmode="decimal" min="0" step="0.01" placeholder="$ per job" value="' + esc(isNum(w.rate) ? String(w.rate) : "") + '"></div></div>' +
+    '<div class="msg" id="rateMsg" style="margin-bottom:12px"></div>' +
+    '<div class="stack"><button class="btn primary big" id="rateSave">Save rate</button><button class="btn big" id="mx">Cancel</button></div>');
+  $("mx").onclick = closeModal;
+  $("rateSave").onclick = async () => {
+    const t = $("rt").value.trim(); const v = t === "" ? null : r2(Number(t));
+    if (t !== "" && !(v >= 0 && v < 10000)) return flash("rateMsg", "Rates must be numbers, like 150.", true);
+    $("rateSave").disabled = true;
+    try {
+      await S.db.collection(col("workers")).doc(id).update({ rate: v, updatedAt: now() });
+      w.rate = v; closeModal();
+      flash("workerMsg", "Saved " + w.name + "'s rate."); renderManager();
+    } catch (err){ $("rateSave").disabled = false; flash("rateMsg", "Couldn't save. Try again.", true); }
+  };
+  setTimeout(() => { const f = $("rt"); if (f) f.focus(); }, 50);
+}
+$("workerForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const name = $("newWorker").value.replace(/\s+/g, " ").trim();
+  if (!name) return;
+  const res = await addWorkerNamed(name);
+  if (res === "exists") return flash("workerMsg", name + " is already on the list.", true);
+  if (res === "error") return flash("workerMsg", "Couldn't add. Try again.", true);
+  $("newWorker").value = ""; flash("workerMsg", name + (res === "back" ? " is back on the list." : " added."));
+  renderManager(); renderGrid();
+});
+async function addWorkerNamed(name){
+  const id = workerIdFor(name); const w = S.workers.get(id);
+  try {
+    if (w){ if (w.active !== false) return "exists"; await S.db.collection(col("workers")).doc(id).update({ active: true, updatedAt: now() }); w.active = true; return "back"; }
+    const d = { name, active: true, updatedAt: now() };
+    await S.db.collection(col("workers")).doc(id).set(d); S.workers.set(id, d); return "added";
+  } catch (e){ return "error"; }
+}
+
+/* ================= staff allocation upload ================= */
+function loadScript(src){
+  return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+}
+async function ensureSheetJS(){
+  if (window.XLSX) return;
+  try { await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"); }
+  catch (e){ await loadScript("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"); }
+}
+$("uploadBtn").onclick = () => { const x = $("xlsIn"); x.value = ""; x.click(); };
+$("xlsIn").addEventListener("change", async () => {
+  const f = $("xlsIn").files && $("xlsIn").files[0]; if (!f) return;
+  showModal('<h2>Reading…</h2><p class="sub">' + esc(f.name) + '</p>', { sticky: true });
+  let res;
+  try {
+    await ensureSheetJS();
+    res = window.AllocationReader.readAllocation(window.XLSX, new Uint8Array(await f.arrayBuffer()));
+  } catch (e){ return okModal("Couldn't read that file", "Make sure it's the Staff Allocation Excel (.xlsx), then try again."); }
+  if (!res.weeks.length) return okModal("No weeks found", "That file doesn't have any tabs with Day, SOS, Venue and Staff columns. Is it the Staff Allocation Excel?");
+  S.upload = { res, fileName: f.name };
+  const thisWk = mondayOf(rosterDay());
+  showModal('<h2 style="font-size:32px">Staff allocation</h2><p class="sub">Found ' + res.weeks.length + ' week' + (res.weeks.length > 1 ? 's' : '') + ' in ' + esc(f.name) + '. Tick the weeks to load. A ticked week replaces what was uploaded before for that week; clock-ons are never changed.</p>' +
+    '<div class="weeks">' + res.weeks.map((w, i) => {
+      const people = new Set(w.jobs.filter(j => j.staff).map(j => j.staff));
+      const tbc = w.jobs.filter(j => j.sosMin == null).length;
+      const tick = w.weekStart >= thisWk;
+      return '<label><input type="checkbox" data-i="' + i + '"' + (tick ? ' checked' : '') + '><div><b>' + esc(keyLabel(w.weekStart, true) + " – " + keyLabel(addDays(w.weekStart, 6), true)) + (w.weekStart === thisWk ? ' · this week' : '') + '</b>' +
+        '<span>' + w.jobs.length + ' jobs · ' + people.size + ' staff' + (w.unassigned ? ' · ' + w.unassigned + ' with no staff yet' : '') + (tbc ? ' · ' + tbc + ' SOS TBC' : '') + ' · tab “' + esc(w.sheet) + '”</span></div></label>';
+    }).join("") + '</div>' +
+    '<div class="msg" id="upMsg"></div>' +
+    '<div class="stack"><button class="btn primary big" id="upGo">Load ticked weeks</button><button class="btn big" id="mx">Cancel</button></div>', { sticky: true });
+  $("mx").onclick = closeModal;
+  $("upGo").onclick = saveUpload;
+});
+async function saveUpload(){
+  const picks = [...document.querySelectorAll('.weeks input:checked')].map(i => S.upload.res.weeks[+i.dataset.i]);
+  if (!picks.length) return flash("upMsg", "Tick at least one week.", true);
+  $("upGo").disabled = true; $("upGo").textContent = "Saving…";
+  const added = [];
+  try {
+    for (const w of picks){
+      await S.db.collection(col("roster")).doc(w.weekStart).set({ weekStart: w.weekStart, sheet: w.sheet, title: w.title, fileName: S.upload.fileName, uploadedAt: now(), jobs: w.jobs });
+      S.roster.set(w.weekStart, { weekStart: w.weekStart, jobs: w.jobs });
+    }
+    // anyone new on the allocation gets added to Workers (rate to be set)
+    const names = [...new Set(picks.flatMap(w => w.jobs.map(j => j.staff)).filter(Boolean))];
+    for (const n of names){ const r = await addWorkerNamed(n); if (r === "added" || r === "back") added.push(n); }
+  } catch (e){ $("upGo").disabled = false; $("upGo").textContent = "Load ticked weeks"; return flash("upMsg", "Couldn't save. Check the internet and try again.", true); }
+  const wk = picks.map(w => keyLabel(w.weekStart, true)).join(", ");
+  showModal(TICK_SVG + '<h2>Loaded</h2><p class="sub">Week' + (picks.length > 1 ? 's' : '') + ' starting ' + esc(wk) + ' ' + (picks.length > 1 ? 'are' : 'is') + ' on the clock now.' +
+    (added.length ? '<br><br><b>' + added.length + ' new name' + (added.length > 1 ? 's' : '') + ' added to Workers:</b> ' + esc(added.join(", ")) + '. Set their rate per job below.' : '') + '</p><button class="btn big" id="mx">Done</button>');
+  $("mx").onclick = closeModal;
+  if (!picks.some(w => w.weekStart === S.weekStart) && picks.length === 1) goWeek(picks[0].weekStart);
+  renderManager(); renderGrid();
+}
+
+/* ================= Excel download ================= */
+async function ensureExcel(){
+  if (!window.ExcelJS){
+    try { await loadScript("https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"); }
+    catch (e){ await loadScript("https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"); }
+  }
+  if (!window.buildFireworksWorkbook) await loadScript("fireworks-excel.js");
+}
+function saveFile(blob, name){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+function wallDate(ms){ const p = parts(ms); return new Date(Date.UTC(p.y, p.m-1, p.d, p.h, p.mi, p.s)); }
+function sosDate(date, sosMin){ if (sosMin == null) return null; const [y,m,d] = date.split("-").map(Number); return new Date(Date.UTC(y, m-1, d, Math.floor(sosMin/60), sosMin%60)); }
+$("dlBtn").onclick = async () => {
+  const btn = $("dlBtn");
+  btn.disabled = true;
+  try {
+    await ensureExcel();
+    const ws = S.weekStart, we = addDays(ws,6);
+    const shifts = S.week.slice().sort((a,b) => a.date.localeCompare(b.date) || a.on - b.on).map(s => ({
+      worker: workerName(s), date: new Date(keyToUTC(s.date)), venue: s.venue || "Not on roster", sos: s.sos || "",
+      sosAt: sosDate(s.date, s.sosMin), on: wallDate(s.on), off: s.off != null ? wallDate(s.off) : null, rate: rateFor(s.workerId), gear: gearText(s).join("; "),
+    }));
+    const check = checkRows("all").map(r => ({
+      date: new Date(keyToUTC(r.date)), sos: r.sos || "TBC", venue: r.venue, staff: r.staff || "(no staff)",
+      on: r.shift ? wallDate(r.shift.on) : null, off: r.shift && r.shift.off != null ? wallDate(r.shift.off) : null,
+      status: ({ ok: "On time", late: "Late", missing: "Not clocked on", upcoming: "Upcoming", nostaff: "No staff", extra: "Not on allocation" })[r.status.k],
+      late: r.status.late != null && r.status.late > 0 ? r.status.late : null,
+    }));
+    const names = [...new Set(shifts.map(s => s.worker))];
+    const rates = {}; activeWorkers().forEach(w => rates[w.name] = rateFor(w.id)); S.week.forEach(s => rates[workerName(s)] = rateFor(s.workerId));
+    const wb = window.buildFireworksWorkbook(window.ExcelJS, {
+      weekLabel: keyLabel(ws, true) + " – " + keyLabel(we, true) + " " + ws.slice(0,4),
+      shifts, check, workers: names, rates,
+    });
+    const buf = await wb.xlsx.writeBuffer();
+    if (window.__DEMO){ flash("dlMsg", "The Excel was built. This test preview can't download files; the live site saves it to your computer."); return; }
+    saveFile(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "Fireworks_Timesheet_" + ws + "_to_" + we + ".xlsx");
+    const openN = S.week.filter(s => s.off == null).length;
+    flash("dlMsg", "Downloaded." + (openN ? " " + openN + " shift" + (openN>1?"s were":" was") + " still clocked on, so " + (openN>1?"they aren't":"it isn't") + " counted yet." : ""));
+  } catch (err){
+    flash("dlMsg", "Couldn't make the Excel file. Check the internet and try again.", true);
+  } finally { btn.disabled = false; }
+};
+
+/* ================= connect ================= */
+function setLive(ok, txt){
+  $("liveDot").className = "dot" + (ok ? "" : " idle");
+  $("liveTxt").textContent = txt;
+}
+function banner(txt, bad){
+  const b = $("connBanner");
+  if (!txt){ b.classList.add("hidden"); return; }
+  b.textContent = txt; b.className = "banner" + (bad ? " bad" : "");
+}
+function makeDb(fs, db){
+  const settle = p => Promise.race([p, new Promise(r => setTimeout(r, 6000))]);
+  const wrap = d => ({ id: d.id, exists: true, data: () => d.data() });
+  function q(c, filters, lim){
+    const cons = filters.map(f => fs.where(f[0], f[1], f[2]));
+    if (lim) cons.push(fs.limit(lim));
+    return cons.length ? fs.query(fs.collection(db, c), ...cons) : fs.collection(db, c);
+  }
+  function dref(path){
+    const r = fs.doc(db, path);
+    return {
+      id: r.id,
+      set: d => settle(fs.setDoc(r, d)),
+      update: d => settle(fs.updateDoc(r, d)),
+      delete: () => settle(fs.deleteDoc(r)),
+      onSnapshot: (next, err) => fs.onSnapshot(r, { includeMetadataChanges: true },
+        x => next({ id: x.id, exists: x.exists(), data: () => x.data(), metadata: { fromCache: x.metadata.fromCache } }), err),
+    };
+  }
+  function qb(c, filters, lim){
+    return {
+      where: (f, o, v) => qb(c, filters.concat([[f, o, v]]), lim),
+      limit: n => qb(c, filters, n),
+      get: async () => { const x = await fs.getDocs(q(c, filters, lim)); return { docs: x.docs.map(wrap) }; },
+      onSnapshot: (next, err) => fs.onSnapshot(q(c, filters, lim), { includeMetadataChanges: true },
+        x => next({ docs: x.docs.map(wrap), metadata: { fromCache: x.metadata.fromCache } }), err),
+      doc: id => dref(c + "/" + id),
+    };
+  }
+  return { collection: c => qb(c, [], 0), doc: dref };
+}
+
+const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
+let fbAuth = null, authApi = null, started = false;
+
+function showView(name){
+  ["loginView", "clockView", "mgrView"].forEach(v => $(v).classList.toggle("hidden", v !== name));
+}
+
+/* clock screen data for the current roster day: this week's + last week's allocation (Monday after midnight), and shifts since yesterday */
+let daySubs = [];
+function subscribeToday(){
+  unsubAll(daySubs);
+  const day = rosterDay(); S.subDay = day;
+  const wk = mondayOf(day), prev = mondayOf(addDays(day, -1));
+  S.roster = new Map(); S.rosterLoaded = false;
+  let left = new Set([wk, prev]).size;
+  [...new Set([wk, prev])].forEach(w => daySubs.push(S.db.doc(col("roster") + "/" + w).onSnapshot(snap => {
+    if (snap.exists) S.roster.set(w, snap.data()); else S.roster.delete(w);
+    if (!snap.metadata || !snap.metadata.fromCache){ if (--left <= 0) S.rosterLoaded = true; }
+    renderGrid();
+  }, () => { S.rosterLoaded = true; renderGrid(); })));
+  daySubs.push(S.db.collection(col("shifts")).where("date", ">=", addDays(day, -1)).onSnapshot(snap => {
+    S.recent = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+    renderGrid();
+  }, () => {}));
+}
+
+function startData(db){
+  if (started) return; started = true;
+  S.db = db;
+  renderGrid();
+  const loadTimer = setTimeout(() => { if (!S.connected){ setLive(false, "Can't connect"); banner("Can't reach the timesheet right now. Check the internet connection. Clock-ons are saved on this device and sent when it's back.", true); } }, 10000);
+  let got = 0;
+  const ready = () => { if (++got >= 2 && !S.connected){ S.connected = true; clearTimeout(loadTimer); banner(""); setLive(true, "Live · times are Sydney time"); renderGrid(); } };
+  const lost = () => { setLive(false, "Disconnected"); banner("Lost connection to the timesheet. Reload the page.", true); };
+
+  db.collection(col("workers")).onSnapshot(snap => {
+    S.workers = new Map(snap.docs.map(d => [d.id, d.data()]));
+    if (!snap.metadata.fromCache) ready();
+    renderGrid(); renderManagerSoon();
+  }, lost);
+  db.collection(col("shifts")).where("open", "==", true).onSnapshot(snap => {
+    S.open = new Map(snap.docs.map(d => [d.id, Object.assign({ id: d.id }, d.data())]));
+    if (!snap.metadata.fromCache) ready();
+    renderGrid();
+  }, lost);
+  db.doc(col("config") + "/settings").onSnapshot(snap => {
+    S.settings = snap.exists ? snap.data() : null;
+    if (!snap.metadata.fromCache) S.settingsLoaded = true;
+  }, () => {});
+  subscribeToday();
+  window.addEventListener("online", () => { setLive(true, "Live · times are Sydney time"); banner(""); });
+  window.addEventListener("offline", () => { setLive(false, "Offline · clock-ons will sync"); });
+}
+
+function signedIn(email){
+  const managers = (CFG.managers || []).map(e => String(e).toLowerCase());
+  S.isManager = managers.includes(String(email || "").toLowerCase());
+  $("lockLbl").textContent = S.isManager ? "Clock screen" : "Lock & back to clock";
+  if (S.isManager){ showView("mgrView"); enterManager(); }
+  else showView("clockView");
+}
+
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("loginBtn").disabled = true; $("loginMsg").textContent = "";
+  try { await authApi.signInWithEmailAndPassword(fbAuth, $("loginEmail").value.trim(), $("loginPass").value); }
+  catch (err){ $("loginMsg").textContent = "That email or password didn't work."; }
+  $("loginBtn").disabled = false;
+});
+$("signOutBtn").onclick = async () => {
+  if (window.__MOCK_DB) return location.reload();
+  await authApi.signOut(fbAuth);
+  location.reload();
+};
+
+(async function connect(){
+  // Test version: a fake database, no sign-in
+  if (window.__MOCK_DB){ showView("clockView"); startData(window.__MOCK_DB); signedIn(window.__MOCK_EMAIL || ""); return; }
+  const cfg = CFG;
+  if (!cfg || !cfg.firebase || !cfg.firebase.apiKey){
+    showView("clockView");
+    setLive(false, "Not set up");
+    banner("This time clock hasn't been connected to its database yet (config.js is empty).", true);
+    return;
+  }
+  try {
+    const [appMod, authMod, fsMod] = await Promise.all([
+      import(FB + "firebase-app.js"), import(FB + "firebase-auth.js"), import(FB + "firebase-firestore.js")]);
+    const app = appMod.initializeApp(cfg.firebase);
+    authApi = authMod; fbAuth = authMod.getAuth(app);
+    await authMod.setPersistence(fbAuth, authMod.browserLocalPersistence);
+    let fdb;
+    try { fdb = fsMod.initializeFirestore(app, { localCache: fsMod.persistentLocalCache() }); }
+    catch (e){ fdb = fsMod.getFirestore(app); }
+    authMod.onAuthStateChanged(fbAuth, user => {
+      if (!user){ showView("loginView"); return; }
+      showView("clockView");
+      startData(makeDb(fsMod, fdb));
+      signedIn(user.email);
+    });
+  } catch (err){
+    showView("clockView");
+    setLive(false, "Offline");
+    banner("Couldn't load the time clock. Check the internet connection, then reload.", true);
+  }
+})();
+</script>
+</body>
+</html>

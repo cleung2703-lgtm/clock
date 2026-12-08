@@ -1,0 +1,10 @@
+// Sydney Fireworks clock: paste this inside  match /databases/{database}/documents { ... }
+// next to the warehouse clock's rules (leave those as they are), then press Publish.
+// Only the three clock logins can read or write the fireworks collections.
+match /{coll}/{docId} {
+  allow read, write: if coll in ['fw_workers', 'fw_shifts', 'fw_photos', 'fw_roster', 'fw_config']
+    && request.auth != null
+    && request.auth.token.email in ['info@sydneyfireworks.com.au',
+                                    'chelsea@sydneyfireworks.com.au',
+                                    'c.leung2703@gmail.com'];
+}
