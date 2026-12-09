@@ -120,11 +120,13 @@
         jobs.push({ date: day, sos: sos, sosMin: sosMin, venue: venue, job: job, group: group, staff: p, row: r + 1 });
       });
     }
-    if (!jobs.length) return { sheet: name, title: title, weeks: [] };
+    var rates = readRates(rows);
+    if (!jobs.length) return { sheet: name, title: title, weeks: [], rates: rates };
     var byWeek = {};
     jobs.forEach(function (j) { var w = mondayOf(j.date); (byWeek[w] = byWeek[w] || []).push(j); });
     return {
-      sheet: name, title: title,
+      sheet: name, title: title, rates: rates,
+      newest: Object.keys(byWeek).sort().pop(),
       weeks: Object.keys(byWeek).map(function (w) {
         var list = byWeek[w];
         return { weekStart: w, sheet: name, title: title, jobs: list,
@@ -133,19 +135,65 @@
     };
   }
 
+  /* Pay rates per person from the tab's PAY SUMMARY table (Staff | Jobs | Pay rate ...).
+     Falls back to the blue name rows of the WAGES block (name in Day column, rate in "Pay rate"). */
+  function readRates(rows) {
+    var out = {}, r, c;
+    for (r = 0; r < rows.length; r++) {
+      if (!/^pay summary/i.test(txt((rows[r] || [])[0]))) continue;
+      for (var h = r + 1; h < Math.min(rows.length, r + 4); h++) {
+        var hr = (rows[h] || []).map(function (v) { return txt(v).toLowerCase(); });
+        var ns = hr.indexOf("staff"), rc = -1;
+        for (c = 0; c < hr.length; c++) if (/^pay rate/.test(hr[c])) { rc = c; break; }
+        if (ns < 0 || rc < 0) continue;
+        for (var k = h + 1; k < rows.length; k++) {
+          var nm = txt((rows[k] || [])[ns]);
+          if (!nm || /^total/i.test(nm)) break;
+          var v = Number((rows[k] || [])[rc]);
+          if (isFinite(v) && v > 0) out[nm] = v;
+        }
+        return out;
+      }
+    }
+    for (r = 0; r < rows.length; r++) {
+      if (!/^wages\b/i.test(txt((rows[r] || [])[0]))) continue;
+      var hdr = -1, cols = null;
+      for (var j = r + 1; j < Math.min(rows.length, r + 5); j++) {
+        var lr = (rows[j] || []).map(function (v) { return txt(v).toLowerCase(); });
+        var pc = -1; for (c = 0; c < lr.length; c++) if (/^pay rate/.test(lr[c])) pc = c;
+        if (pc >= 0) { hdr = j; cols = pc; break; }
+      }
+      if (hdr < 0) return out;
+      for (var q = hdr + 1; q < rows.length; q++) {
+        var a = txt((rows[q] || [])[0]);
+        if (/^(week total|pay summary)/i.test(a)) break;
+        var rate = Number((rows[q] || [])[cols]);
+        if (a && !txt((rows[q] || [])[1]) && isFinite(rate) && rate > 0 && !/^(mon|tue|wed|thu|fri|sat|sun)\b/i.test(a)) out[a] = rate;
+      }
+      return out;
+    }
+    return out;
+  }
+
   function readAllocation(XLSX, data) {
     var wb = XLSX.read(data, { type: "array", cellDates: true });
-    var weeks = {}, skipped = [];
+    var weeks = {}, skipped = [], rateTabs = [];
     wb.SheetNames.forEach(function (name) {
       var res = readSheet(XLSX, wb.Sheets[name], name);
       if (!res) { skipped.push(name); return; }
+      if (res.rates && Object.keys(res.rates).length) rateTabs.push({ newest: res.newest || "", rates: res.rates });
       res.weeks.forEach(function (w) {
         // the same week on two tabs: keep the tab with more jobs
         if (!weeks[w.weekStart] || weeks[w.weekStart].jobs.length < w.jobs.length) weeks[w.weekStart] = w;
       });
     });
     var list = Object.keys(weeks).sort().reverse().map(function (k) { return weeks[k]; });
-    return { weeks: list, skipped: skipped };
+    // newest tab's rate wins; older tabs fill in anyone missing
+    var rates = {};
+    rateTabs.sort(function (a, b) { return a.newest < b.newest ? 1 : -1; }).forEach(function (t) {
+      Object.keys(t.rates).forEach(function (n) { if (rates[n] == null) rates[n] = t.rates[n]; });
+    });
+    return { weeks: list, skipped: skipped, rates: rates };
   }
 
   /* Which physical venue a job is at, so two rooms at one venue count as one trip:

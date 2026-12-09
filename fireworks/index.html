@@ -149,7 +149,7 @@
   .tbl{width:100%;border-collapse:collapse}
   .tbl th{text-align:left;font-size:13px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.05em;font-weight:600;padding:12px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
   .tbl td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
-  .tbl td.wrapc{white-space:normal;min-width:200px;max-width:340px}
+  .tbl td.wrapc{white-space:normal;min-width:260px;max-width:560px}
   .tbl tr:last-child td{border-bottom:none}
   .tbl tr.dayrow td{background:var(--bg);font-weight:700;font-size:14px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-2);padding:8px 14px}
   .tbl .r{text-align:right}
@@ -157,6 +157,7 @@
   .tbl input[type=time],.tbl input[type=date]{height:40px;border:1.5px solid var(--line);border-radius:10px;padding:0 8px;background:var(--bg);font-size:15px}
   .tbl input.dirty{border-color:var(--warn);background:var(--warn-bg)}
   .tbl .wname{font-weight:700}
+  .tbl .jobnote{font-size:13px;line-height:1.4;color:var(--ink-3);font-weight:500;margin-top:3px;max-width:520px}
   .tbl .jobtxt{font-size:13px;color:var(--ink-3);font-weight:500;margin-top:2px;white-space:normal;max-width:260px}
   .tag{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--on);background:var(--on-bg);padding:4px 10px;border-radius:999px;white-space:nowrap}
   .tag.warn{color:var(--warn);background:var(--warn-bg)}
@@ -1094,7 +1095,7 @@ function renderManager(){
       rows.map(r => {
         const dayRow = S.day === "all" && r.date !== lastDay ? '<tr class="dayrow"><td colspan="6">' + esc(keyLabel(r.date, true)) + '</td></tr>' : '';
         lastDay = r.date;
-        return dayRow + '<tr><td class="num"><b>' + esc(r.sos || "TBC") + '</b></td><td class="wrapc">' + esc(r.venue) + '</td><td class="wname">' + (r.staff ? esc(r.staff) : '<span class="muted">' + esc(r.note || "—") + '</span>') + '</td>' +
+        return dayRow + '<tr><td class="num" style="vertical-align:top"><b>' + esc(r.sos || "TBC") + '</b></td><td class="wrapc">' + esc(r.venue) + (r.job ? '<div class="jobnote">' + esc(r.job) + '</div>' : '') + '</td><td class="wname">' + (r.staff ? esc(r.staff) : '<span class="muted">' + esc(r.note || "—") + '</span>') + '</td>' +
           '<td class="num">' + (r.shift ? niceTime(r.shift.on) : '<span class="muted">–</span>') + '</td>' +
           '<td class="num">' + (r.shift && r.shift.off != null ? niceTime(r.shift.off) : '<span class="muted">–</span>') + '</td>' +
           '<td>' + r.status.html + '</td></tr>';
@@ -1400,7 +1401,7 @@ async function saveUpload(){
   const picks = [...document.querySelectorAll('.weeks input:checked')].map(i => S.upload.res.weeks[+i.dataset.i]);
   if (!picks.length) return flash("upMsg", "Tick at least one week.", true);
   $("upGo").disabled = true; $("upGo").textContent = "Saving…";
-  const added = [];
+  const added = [], rated = [];
   try {
     for (const w of picks){
       await S.db.collection(col("roster")).doc(w.weekStart).set({ weekStart: w.weekStart, sheet: w.sheet, title: w.title, fileName: S.upload.fileName, uploadedAt: now(), jobs: w.jobs });
@@ -1409,10 +1410,19 @@ async function saveUpload(){
     // anyone new on the allocation gets added to Workers (rate to be set)
     const names = [...new Set(picks.flatMap(w => w.jobs.map(j => j.staff)).filter(Boolean))];
     for (const n of names){ const r = await addWorkerNamed(n); if (r === "added" || r === "back") added.push(n); }
+    // pay rates from the Excel's PAY SUMMARY: the Excel is the source of truth
+    for (const [n, rate] of Object.entries(S.upload.res.rates || {})){
+      const id = workerIdFor(n), w = S.workers.get(id);
+      if (!w || w.rate === rate) continue;
+      await S.db.collection(col("workers")).doc(id).update({ rate, updatedAt: now() });
+      w.rate = rate; rated.push(n + " $" + rate);
+    }
   } catch (e){ $("upGo").disabled = false; $("upGo").textContent = "Load ticked weeks"; return flash("upMsg", "Couldn't save. Check the internet and try again.", true); }
   const wk = picks.map(w => keyLabel(w.weekStart, true)).join(", ");
   showModal(TICK_SVG + '<h2>Loaded</h2><p class="sub">Week' + (picks.length > 1 ? 's' : '') + ' starting ' + esc(wk) + ' ' + (picks.length > 1 ? 'are' : 'is') + ' on the clock now.' +
-    (added.length ? '<br><br><b>' + added.length + ' new name' + (added.length > 1 ? 's' : '') + ' added to Workers:</b> ' + esc(added.join(", ")) + '. Set their rate per job below.' : '') + '</p><button class="btn big" id="mx">Done</button>');
+    (added.length ? '<br><br><b>' + added.length + ' new name' + (added.length > 1 ? 's' : '') + ' added to Workers:</b> ' + esc(added.join(", ")) + '.' : '') +
+    (rated.length ? '<br><br><b>Pay rates set from the Excel (' + rated.length + '):</b> ' + esc(rated.join(", ")) + '.' : '') +
+    (() => { const miss = activeWorkers().filter(w => rateFor(w.id) == null).map(w => w.name); return miss.length ? '<br><br><b>Still no rate:</b> ' + esc(miss.join(", ")) + '. Set these under Workers.' : ''; })() + '</p><button class="btn big" id="mx">Done</button>');
   $("mx").onclick = closeModal;
   if (!picks.some(w => w.weekStart === S.weekStart) && picks.length === 1) goWeek(picks[0].weekStart);
   renderManager(); renderGrid();
@@ -1448,7 +1458,7 @@ $("dlBtn").onclick = async () => {
       date: new Date(keyToUTC(r.date)), sos: r.sos || "TBC", venue: r.venue, staff: r.staff || "(no staff)",
       on: r.shift ? wallDate(r.shift.on) : null, off: r.shift && r.shift.off != null ? wallDate(r.shift.off) : null,
       status: ({ ok: "On time", late: "Late", missing: "Not clocked on", upcoming: "Upcoming", nostaff: "No staff", extra: "Not on allocation" })[r.status.k],
-      late: r.status.late != null && r.status.late > 0 ? r.status.late : null,
+      late: r.status.late != null && r.status.late > 0 ? r.status.late : null, notes: r.job || "",
     }));
     const names = [...new Set(shifts.map(s => s.worker))];
     const rates = {}; activeWorkers().forEach(w => rates[w.name] = rateFor(w.id)); S.week.forEach(s => rates[workerName(s)] = rateFor(s.workerId));

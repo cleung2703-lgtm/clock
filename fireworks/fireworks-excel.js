@@ -48,9 +48,9 @@
 
     // ---------------- Roster check ----------------
     var rc = wb.addWorksheet("Roster check", { views: [{ state: "frozen", ySplit: 4 }] });
-    rc.columns = [{ width: 13 }, { width: 10 }, { width: 44 }, { width: 18 }, { width: 13 }, { width: 13 }, { width: 18 }, { width: 11 }];
+    rc.columns = [{ width: 13 }, { width: 10 }, { width: 44 }, { width: 18 }, { width: 13 }, { width: 13 }, { width: 18 }, { width: 11 }, { width: 70 }];
     title(rc, "Roster check — " + wk, "Every job on the staff allocation, with the clock-on and clock-off times. Late = clocked on after the SOS (on site) time.");
-    header(rc, 4, ["Date", "SOS", "Venue", "Staff", "Clock on", "Clock off", "Status", "Mins late"]);
+    header(rc, 4, ["Date", "SOS", "Venue", "Staff", "Clock on", "Clock off", "Status", "Mins late", "Job notes"]);
     (input.check || []).forEach(function (r, i) {
       var row = rc.getRow(5 + i);
       row.getCell(1).value = r.date; row.getCell(1).numFmt = DATE;
@@ -63,7 +63,8 @@
       if (r.late != null) row.getCell(8).value = r.late;
       if (r.status === "Late") row.getCell(7).fill = LATE_FILL;
       if (r.status === "Not clocked on") row.getCell(7).fill = MISS_FILL;
-      borderRow(row, 8);
+      if (r.notes) { row.getCell(9).value = r.notes; row.getCell(9).alignment = { wrapText: true, vertical: "top" }; }
+      borderRow(row, 9);
     });
 
     // ---------------- Shifts ----------------
