@@ -1401,7 +1401,7 @@ async function saveUpload(){
   const picks = [...document.querySelectorAll('.weeks input:checked')].map(i => S.upload.res.weeks[+i.dataset.i]);
   if (!picks.length) return flash("upMsg", "Tick at least one week.", true);
   $("upGo").disabled = true; $("upGo").textContent = "Saving…";
-  const added = [], rated = [];
+  const added = [];
   try {
     for (const w of picks){
       await S.db.collection(col("roster")).doc(w.weekStart).set({ weekStart: w.weekStart, sheet: w.sheet, title: w.title, fileName: S.upload.fileName, uploadedAt: now(), jobs: w.jobs });
@@ -1410,19 +1410,11 @@ async function saveUpload(){
     // anyone new on the allocation gets added to Workers (rate to be set)
     const names = [...new Set(picks.flatMap(w => w.jobs.map(j => j.staff)).filter(Boolean))];
     for (const n of names){ const r = await addWorkerNamed(n); if (r === "added" || r === "back") added.push(n); }
-    // pay rates from the Excel's PAY SUMMARY: the Excel is the source of truth
-    for (const [n, rate] of Object.entries(S.upload.res.rates || {})){
-      const id = workerIdFor(n), w = S.workers.get(id);
-      if (!w || w.rate === rate) continue;
-      await S.db.collection(col("workers")).doc(id).update({ rate, updatedAt: now() });
-      w.rate = rate; rated.push(n + " $" + rate);
-    }
   } catch (e){ $("upGo").disabled = false; $("upGo").textContent = "Load ticked weeks"; return flash("upMsg", "Couldn't save. Check the internet and try again.", true); }
   const wk = picks.map(w => keyLabel(w.weekStart, true)).join(", ");
   showModal(TICK_SVG + '<h2>Loaded</h2><p class="sub">Week' + (picks.length > 1 ? 's' : '') + ' starting ' + esc(wk) + ' ' + (picks.length > 1 ? 'are' : 'is') + ' on the clock now.' +
     (added.length ? '<br><br><b>' + added.length + ' new name' + (added.length > 1 ? 's' : '') + ' added to Workers:</b> ' + esc(added.join(", ")) + '.' : '') +
-    (rated.length ? '<br><br><b>Pay rates set from the Excel (' + rated.length + '):</b> ' + esc(rated.join(", ")) + '.' : '') +
-    (() => { const miss = activeWorkers().filter(w => rateFor(w.id) == null).map(w => w.name); return miss.length ? '<br><br><b>Still no rate:</b> ' + esc(miss.join(", ")) + '. Set these under Workers.' : ''; })() + '</p><button class="btn big" id="mx">Done</button>');
+    (() => { const miss = activeWorkers().filter(w => rateFor(w.id) == null).map(w => w.name); return miss.length ? '<br><br><b>Still no rate:</b> ' + esc(miss.join(", ")) + '. Set their rate per job under Workers (it stays the same every week).' : ''; })() + '</p><button class="btn big" id="mx">Done</button>');
   $("mx").onclick = closeModal;
   if (!picks.some(w => w.weekStart === S.weekStart) && picks.length === 1) goWeek(picks[0].weekStart);
   renderManager(); renderGrid();
